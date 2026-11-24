@@ -1,7 +1,11 @@
 import React, { useRef } from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import dh from '@deephaven/jsapi-shim';
-import { DateUtils, type Settings } from '@deephaven/jsapi-utils';
+import {
+  DateUtils,
+  type Settings,
+  type SortDescriptor,
+} from '@deephaven/jsapi-utils';
 import { TestUtils } from '@deephaven/test-utils';
 import { type TypeValue } from '@deephaven/filters';
 import {
@@ -11,11 +15,15 @@ import {
   RangedSelection,
 } from '@deephaven/grid';
 import IrisGrid from './IrisGrid';
+import { IrisGridMetricCalculator } from './IrisGridMetricCalculator';
 import IrisGridTestUtils from './IrisGridTestUtils';
 import IrisGridUtils from './IrisGridUtils';
 import type IrisGridProxyModel from './IrisGridProxyModel';
 import { isPartitionedGridModel } from './PartitionedGridModel';
-import { type ReadonlyQuickFilterMap } from './CommonTypes';
+import {
+  type AdvancedFilterOptions,
+  type ReadonlyQuickFilterMap,
+} from './CommonTypes';
 
 jest.mock('@deephaven/grid', () => ({
   ...jest.requireActual('@deephaven/grid'),
@@ -834,9 +842,189 @@ describe('Advanced Filter', () => {
       expect(advancedFilterButtons.length > 0).toBe(expectedVisibility);
     }
   );
+
+  it('renders the button and menu for columns provided by the metric calculator', () => {
+    const model = irisGridTestUtils.makeModel();
+    const sourceColumn = irisGridTestUtils.makeColumn('Source');
+    const columns = [...model.columns];
+    columns[-1] = sourceColumn;
+    Object.defineProperty(model, 'columns', { get: () => columns });
+    jest.spyOn(model, 'isFilterable').mockReturnValue(true);
+
+    const getMetricCalculator = (
+      ...args: ConstructorParameters<typeof IrisGridMetricCalculator>
+    ) => {
+      const calculator = new IrisGridMetricCalculator(...args);
+      jest.spyOn(calculator, 'getAdvancedFilterColumns').mockReturnValue([-1]);
+      jest
+        .spyOn(calculator, 'getFilterInputCoordinates')
+        .mockImplementation(index =>
+          index === -1 ? { x: 0, y: 0, width: 100, height: 20 } : null
+        );
+      jest
+        .spyOn(calculator, 'getAdvancedFilterMenuCoordinates')
+        .mockImplementation(index =>
+          index === -1 ? { x: 80, y: 0, width: 20, height: 20 } : null
+        );
+      return calculator;
+    };
+
+    const ref = React.createRef<IrisGrid>();
+    const { container } = render(
+      <IrisGrid
+        ref={ref}
+        model={model}
+        settings={DEFAULT_SETTINGS}
+        getMetricCalculator={getMetricCalculator}
+      />
+    );
+
+    act(() => {
+      ref.current?.setState({
+        isFilterBarShown: true,
+        advancedFilters: new Map([[-1, {} as never]]),
+      });
+    });
+
+    expect(
+      container.querySelectorAll('.advanced-filter-button.filter-set')
+    ).toHaveLength(1);
+    expect(
+      container.querySelectorAll('.advanced-filter-menu-container')
+    ).toHaveLength(1);
+  });
+
+  describe('handleAdvancedFilterSortChange', () => {
+    function makeSortComponent(sorts: readonly SortDescriptor[] = []) {
+      const model = irisGridTestUtils.makeModel();
+      const sourceColumn = irisGridTestUtils.makeColumn('Source', 'int');
+      const columns = [...model.columns];
+      columns[-1] = sourceColumn;
+      Object.defineProperty(model, 'columns', { get: () => columns });
+      Object.defineProperty(model, 'sort', {
+        get: () => sorts,
+        set: jest.fn(),
+      });
+      jest
+        .spyOn(model, 'getColumnIndexByName')
+        .mockImplementation(name =>
+          name === 'Source' ? -1 : columns.findIndex(c => c.name === name)
+        );
+      const onSortsChange = jest.fn();
+      const component = makeComponent(model, undefined, {
+        isSortsControlled: true,
+        sorts,
+        onSortsChange,
+      });
+      return { component, sourceColumn, onSortsChange };
+    }
+
+    const sourceAsc: SortDescriptor = {
+      column: { name: 'Source', type: 'int' },
+      direction: 'ASC',
+      isAbs: false,
+    };
+
+    it.each(['ASC', 'DESC'] as const)(
+      'requests a %s sort descriptor for a column at a negative index',
+      direction => {
+        const { component, sourceColumn, onSortsChange } = makeSortComponent();
+
+        component.handleAdvancedFilterSortChange(sourceColumn, direction);
+
+        expect(onSortsChange).toHaveBeenCalledWith([
+          { ...sourceAsc, direction },
+        ]);
+      }
+    );
+
+    it('removes the sort when the same direction is requested again', () => {
+      const { component, sourceColumn, onSortsChange } = makeSortComponent([
+        sourceAsc,
+      ]);
+
+      component.handleAdvancedFilterSortChange(sourceColumn, 'ASC');
+
+      expect(onSortsChange).toHaveBeenCalledWith([]);
+    });
+
+    it('adds to the existing sorts', () => {
+      const existingSort: SortDescriptor = {
+        column: { name: '0', type: IrisGridTestUtils.DEFAULT_TYPE },
+        direction: 'DESC',
+        isAbs: false,
+      };
+      const { component, sourceColumn, onSortsChange } = makeSortComponent([
+        existingSort,
+      ]);
+
+      component.handleAdvancedFilterSortChange(sourceColumn, 'ASC', true);
+
+      expect(onSortsChange).toHaveBeenCalledWith([existingSort, sourceAsc]);
+    });
+  });
 });
 
 describe('setAdvancedFilter', () => {
+  const options: AdvancedFilterOptions = {
+    filterItems: [{ selectedType: 'eq', value: 'a' }],
+    filterOperators: [],
+    invertSelection: true,
+    selectedValues: [],
+  };
+
+  function makeFilter() {
+    return irisGridTestUtils
+      .makeColumn()
+      .filter()
+      .eq(dh.FilterValue.ofString('a'));
+  }
+
+  it('ignores a filter with options equal to the existing filter', () => {
+    const component = makeComponent();
+    act(() => component.setAdvancedFilter(0, makeFilter(), options));
+    const { advancedFilters } = component.state;
+    jest.spyOn(component, 'startLoading');
+
+    act(() =>
+      component.setAdvancedFilter(0, makeFilter(), {
+        ...options,
+        filterItems: [{ selectedType: 'eq', value: 'a' }],
+      })
+    );
+
+    expect(component.state.advancedFilters).toBe(advancedFilters);
+    expect(component.startLoading).not.toHaveBeenCalled();
+  });
+
+  it('ignores clearing a filter that is not set', () => {
+    const component = makeComponent();
+    const { advancedFilters } = component.state;
+
+    act(() => component.setAdvancedFilter(0, null, options));
+
+    expect(component.state.advancedFilters).toBe(advancedFilters);
+  });
+
+  it('updates the filter when the options change', () => {
+    const component = makeComponent();
+    act(() => component.setAdvancedFilter(0, makeFilter(), options));
+    const newOptions = { ...options, invertSelection: false };
+
+    act(() => component.setAdvancedFilter(0, makeFilter(), newOptions));
+
+    expect(component.state.advancedFilters.get(0)?.options).toBe(newOptions);
+  });
+
+  it('clears an existing filter', () => {
+    const component = makeComponent();
+    act(() => component.setAdvancedFilter(0, makeFilter(), options));
+
+    act(() => component.setAdvancedFilter(0, null, options));
+
+    expect(component.state.advancedFilters.size).toBe(0);
+  });
+
   it('applies the filter to the model once when a lower priority update is pending', () => {
     const table = irisGridTestUtils.makeTable();
     const applyFilter = jest.spyOn(table, 'applyFilter');
@@ -845,10 +1033,6 @@ describe('setAdvancedFilter', () => {
       component.setState({ hoverAdvancedFilter: 0 });
     });
     const callsBefore = applyFilter.mock.calls.length;
-    const filter = irisGridTestUtils
-      .makeColumn()
-      .filter()
-      .eq(dh.FilterValue.ofString('a'));
 
     act(() => {
       // Like the advanced filter button's mouseleave firing right before the
@@ -857,12 +1041,7 @@ describe('setAdvancedFilter', () => {
       React.startTransition(() => {
         component.setState({ hoverAdvancedFilter: null });
       });
-      component.setAdvancedFilter(0, filter, {
-        filterItems: [{ selectedType: 'eq', value: 'a' }],
-        filterOperators: [],
-        invertSelection: true,
-        selectedValues: [],
-      });
+      component.setAdvancedFilter(0, makeFilter(), options);
     });
 
     // Confirms the deferred update was flushed, so the updater replay happened
@@ -872,16 +1051,7 @@ describe('setAdvancedFilter', () => {
 
   it('keeps both filters when called for two columns in the same batch', () => {
     const component = makeComponent();
-    const options = {
-      filterItems: [{ selectedType: 'eq', value: 'a' }],
-      filterOperators: [],
-      invertSelection: true,
-      selectedValues: [],
-    };
-    const filter0 = irisGridTestUtils
-      .makeColumn()
-      .filter()
-      .eq(dh.FilterValue.ofString('a'));
+    const filter0 = makeFilter();
     const filter1 = irisGridTestUtils
       .makeColumn()
       .filter()
@@ -991,6 +1161,26 @@ describe('updateQuickFilters', () => {
     );
 
     expect(ref.current!.updateQuickFilters).not.toHaveBeenCalled();
+  });
+
+  it('does not request a quick filter change when the filter bar value is unchanged', () => {
+    const component = makeComponent();
+    act(() => {
+      component.setState({
+        focusedFilterBarColumn: 0,
+        isFilterBarShown: true,
+      });
+      component.updateQuickFilters(
+        new Map([[0, { text: 'foo', filter: null }]])
+      );
+    });
+    jest.spyOn(component, 'requestQuickFiltersChange');
+
+    act(() => component.handleFilterBarChange('foo'));
+    expect(component.requestQuickFiltersChange).not.toHaveBeenCalled();
+
+    act(() => component.handleFilterBarChange('bar'));
+    expect(component.requestQuickFiltersChange).toHaveBeenCalledTimes(1);
   });
 });
 

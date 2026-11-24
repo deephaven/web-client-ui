@@ -462,6 +462,80 @@ describe('IrisGridMetricCalculator', () => {
     });
   });
 
+  describe('getAdvancedFilterColumns', () => {
+    it('returns the visible columns', () => {
+      const visibleColumns = [2, 3, 4];
+      const metrics = createMockProxy<GridMetrics>({ visibleColumns });
+
+      expect(calculator.getAdvancedFilterColumns(state, metrics)).toBe(
+        visibleColumns
+      );
+    });
+  });
+
+  describe('getAdvancedFilterMenuCoordinates', () => {
+    const metrics = createMockProxy<GridMetrics>({
+      gridX: 10,
+      columnHeaderHeight: 60,
+      allColumnXs: new Map([
+        [0, 100],
+        [1, 250],
+      ]),
+      allColumnWidths: new Map([
+        [0, 150],
+        [1, 0],
+      ]),
+    });
+
+    function makeState(isFilterBarShown: boolean): IrisGridMetricState {
+      return createMockProxy<IrisGridMetricState>({
+        ...state,
+        isFilterBarShown,
+        theme: { filterBarHeight: 30 } as IrisGridThemeType,
+      });
+    }
+
+    it.each([
+      { description: 'negative column index', index: -1 },
+      { description: 'column missing from metrics', index: 5 },
+      { description: 'zero width column', index: 1 },
+    ])('returns null for $description', ({ index }) => {
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          index,
+          makeState(true),
+          metrics
+        )
+      ).toBeNull();
+    });
+
+    it('anchors to the right edge of the filter bar cell when the filter bar is shown', () => {
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(0, makeState(true), metrics)
+      ).toEqual({
+        x: 240, // gridX (10) + columnX (100) + columnWidth (150) - 20
+        y: 60,
+        width: 20,
+        height: 30,
+      });
+    });
+
+    it('anchors to the column header when the filter bar is hidden', () => {
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          0,
+          makeState(false),
+          metrics
+        )
+      ).toEqual({
+        x: 110, // gridX (10) + columnX (100)
+        y: 0,
+        width: 150,
+        height: 60,
+      });
+    });
+  });
+
   describe('getScrollLeftForColumn', () => {
     it.each([
       {
