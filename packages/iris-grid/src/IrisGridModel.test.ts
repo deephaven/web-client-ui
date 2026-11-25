@@ -35,7 +35,7 @@ describe('viewport and subscription tests', () => {
   it('applies viewport to existing subscription', () => {
     expect(table.setViewport).not.toHaveBeenCalled();
 
-    model.setViewport(0, 100, 0, 10);
+    model.setViewport(0, 100);
     expect(table.setViewport).not.toHaveBeenCalled();
     expect(subscription.setViewport).not.toHaveBeenCalled();
 
@@ -46,26 +46,26 @@ describe('viewport and subscription tests', () => {
 
   it('applies a new viewport only if there is a change', () => {
     expect(table.setViewport).toHaveBeenCalledTimes(0);
-    model.setViewport(0, 100, 0, 10);
+    model.setViewport(0, 100);
     jest.runAllTimers();
     expect(table.setViewport).toHaveBeenCalledTimes(1);
     expect(subscription.setViewport).not.toHaveBeenCalled();
     jest.clearAllMocks();
 
-    model.setViewport(0, 100, 0, 10);
+    model.setViewport(0, 100);
     jest.runAllTimers();
     expect(table.setViewport).not.toHaveBeenCalled();
     expect(subscription.setViewport).not.toHaveBeenCalled();
 
     // The existing subscription gets updated
-    model.setViewport(10, 110, 0, 10);
+    model.setViewport(10, 110);
     jest.runAllTimers();
     expect(table.setViewport).not.toHaveBeenCalled();
     expect(subscription.setViewport).toHaveBeenCalledTimes(1);
   });
 
   it('makes a new subscription if filters/sorts/custom columns have changed, batches requests', () => {
-    model.setViewport(0, 100, 0, 10);
+    model.setViewport(0, 100);
     jest.runAllTimers();
     expect(table.setViewport).toHaveBeenCalledTimes(1);
     expect(subscription.setViewport).not.toHaveBeenCalled();
@@ -79,18 +79,26 @@ describe('viewport and subscription tests', () => {
     expect(subscription.close).toHaveBeenCalled();
 
     jest.clearAllMocks();
+    model.startListening();
     model.filter = [irisGridTestUtils.makeFilter()];
     model.sort = [irisGridTestUtils.makeSort()];
     model.customColumns = ['A=i'];
     jest.runAllTimers();
     expect(subscription.close).toHaveBeenCalled();
     expect(subscription.setViewport).not.toHaveBeenCalled();
+    expect(table.setViewport).not.toHaveBeenCalled();
+
+    // The subscription waits for the custom columns request to complete
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (table as any).fireEvent(dh.Table.EVENT_REQUEST_SUCCEEDED);
+    jest.runAllTimers();
+    expect(subscription.setViewport).not.toHaveBeenCalled();
     expect(table.setViewport).toHaveBeenCalledTimes(1);
   });
 
   it('queues multiple updates made rapidly', () => {
-    model.setViewport(100, 150, 0, 10);
-    model.setViewport(125, 175, 0, 10);
+    model.setViewport(100, 150);
+    model.setViewport(125, 175);
     jest.advanceTimersByTime(500);
 
     expect(table.setViewport).toHaveBeenCalledTimes(1);
@@ -98,8 +106,8 @@ describe('viewport and subscription tests', () => {
     expect(subscription.close).not.toHaveBeenCalled();
     jest.advanceTimersByTime(5);
 
-    model.setViewport(150, 200, 0, 10);
-    model.setViewport(175, 225, 0, 10);
+    model.setViewport(150, 200);
+    model.setViewport(175, 225);
 
     jest.advanceTimersByTime(500);
     expect(table.setViewport).toHaveBeenCalledTimes(1);
@@ -107,13 +115,13 @@ describe('viewport and subscription tests', () => {
   });
 
   it('runs all updates if spaced apart', () => {
-    model.setViewport(100, 150, 0, 10);
+    model.setViewport(100, 150);
     jest.advanceTimersByTime(500);
 
-    model.setViewport(125, 175, 0, 10);
+    model.setViewport(125, 175);
     jest.advanceTimersByTime(500);
 
-    model.setViewport(150, 200, 0, 10);
+    model.setViewport(150, 200);
     jest.advanceTimersByTime(500);
 
     expect(table.setViewport).toHaveBeenCalledTimes(1);
