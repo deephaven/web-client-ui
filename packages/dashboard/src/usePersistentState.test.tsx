@@ -26,7 +26,7 @@ function BasicTestComponent({
   version?: number;
   migrations?: PersistentStateMigration[];
   deleteOnUnmount?: boolean;
-  /** Read by useDhId from the fiber's props */
+  /** Not used by the component; useDhId reads it from React's internal copy of the props */
   // eslint-disable-next-line react/no-unused-prop-types
   __dhId?: string;
 }) {

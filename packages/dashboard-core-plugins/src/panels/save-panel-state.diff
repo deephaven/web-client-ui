@@ -1,0 +1,631 @@
+diff --git a/packages/dashboard-core-plugins/src/panels/IrisGridPanel.test.tsx b/packages/dashboard-core-plugins/src/panels/IrisGridPanel.test.tsx
+index b97e4e4bd8..ad9c25725c 100644
+--- a/packages/dashboard-core-plugins/src/panels/IrisGridPanel.test.tsx
++++ b/packages/dashboard-core-plugins/src/panels/IrisGridPanel.test.tsx
+@@ -144,11 +144,16 @@ it('shows the loading spinner until grid is ready', async () => {
+ 
+   await expectLoading(container);
+   const params = (
+-    MockIrisGrid.mock.calls[MockIrisGrid.mock.calls.length - 1] as unknown as {
+-      onStateChange: (param1: unknown, param2: unknown) => any;
+-    }[]
++    MockIrisGrid.mock.calls[MockIrisGrid.mock.calls.length - 1] as unknown as [
++      Record<string, any>,
++    ]
+   )[0];
+-  act(() => params.onStateChange({}, {}));
++  act(() =>
++    params.onStateChange(
++      makeIrisGridStateFromProps(params),
++      makeGridStateFromProps(params)
++    )
++  );
+ 
+   await expectNotLoading(container);
+ });
+@@ -416,6 +421,46 @@ function makeCustomColumnsPanelState(customColumns: string[]) {
+   };
+ }
+ 
++it('saves its pending panel state when it unmounts', async () => {
++  const onPanelStateUpdate = jest.fn();
++  MockIrisGrid.mockClear();
++  const { unmount } = render(
++    <IrisGridPanel
++      makeModel={makeMakeModel()}
++      metadata={{ table: 'table' }}
++      glContainer={makeGlComponent() as unknown as Container}
++      glEventHub={makeGlComponent()}
++      user={TestUtils.REGULAR_USER}
++      inputFilters={[]}
++      links={[]}
++      workspace={{} as Workspace}
++      settings={{ timeZone: 'America/New_York' }}
++      panelState={undefined}
++      getDownloadWorker={() => undefined}
++      loadPlugin={() => undefined}
++      onPanelStateUpdate={onPanelStateUpdate}
++    />
++  );
++  await waitFor(() => expect(MockIrisGrid).toHaveBeenCalled());
++  const props = (
++    MockIrisGrid.mock.calls[MockIrisGrid.mock.calls.length - 1] as unknown as [
++      Record<string, any>,
++    ]
++  )[0];
++  // Queues the debounced save
++  act(() => {
++    props.onStateChange(
++      makeIrisGridStateFromProps(props),
++      makeGridStateFromProps(props)
++    );
++  });
++  expect(onPanelStateUpdate).not.toHaveBeenCalled();
++
++  unmount();
++
++  expect(onPanelStateUpdate).toHaveBeenCalledTimes(1);
++});
++
+ it('applies saved custom columns before transformModel runs', async () => {
+   MockIrisGrid.mockClear();
+   const table = makeTable();
+diff --git a/packages/dashboard-core-plugins/src/panels/IrisGridPanel.tsx b/packages/dashboard-core-plugins/src/panels/IrisGridPanel.tsx
+index 321f1a677a..e28f5ea74e 100644
+--- a/packages/dashboard-core-plugins/src/panels/IrisGridPanel.tsx
++++ b/packages/dashboard-core-plugins/src/panels/IrisGridPanel.tsx
+@@ -467,7 +467,7 @@ export class IrisGridPanel extends PureComponent<
+   }
+ 
+   componentWillUnmount(): void {
+-    this.savePanelState.cancel();
++    this.flushPanelState();
+ 
+     this.cancelLoadModelRun();
+ 
+@@ -1290,6 +1290,18 @@ export class IrisGridPanel extends PureComponent<
+     }
+   }
+ 
++  /**
++   * Saves a pending panel state now. A pending save has the panel's latest
++   * state, e.g. a filter just typed before its dashboard was closed.
++   */
++  flushPanelState(): void {
++    try {
++      this.savePanelState.flush();
++    } catch (e) {
++      log.error('Unable to save panel state', e);
++    }
++  }
++
+   savePanelState = debounce(() => {
+     const { irisGridState, gridState, pluginState } = this;
+     assertNotNull(irisGridState);
+diff --git a/packages/dashboard-core-plugins/src/panels/PandasPanel.test.tsx b/packages/dashboard-core-plugins/src/panels/PandasPanel.test.tsx
+new file mode 100644
+index 0000000000..444c4a7e8a
+--- /dev/null
++++ b/packages/dashboard-core-plugins/src/panels/PandasPanel.test.tsx
+@@ -0,0 +1,60 @@
++import React from 'react';
++import { render } from '@testing-library/react';
++import PandasPanel from './PandasPanel';
++import { type PanelState } from './IrisGridPanel';
++
++const events: string[] = [];
++
++jest.mock('./IrisGridPanel', () => {
++  const { Component } = jest.requireActual('react');
++
++  /** Stands in for IrisGridPanel, with a debounced save still pending */
++  class MockIrisGridPanel extends Component<{
++    onPanelStateUpdate: (panelState: unknown) => void;
++  }> {
++    componentWillUnmount(): void {
++      events.push('grid unmount');
++      this.flushPanelState();
++    }
++
++    pendingPanelState: unknown = 'pending';
++
++    flushPanelState(): void {
++      const { onPanelStateUpdate } = this.props;
++      if (this.pendingPanelState != null) {
++        onPanelStateUpdate(this.pendingPanelState);
++        this.pendingPanelState = null;
++      }
++    }
++
++    render(): null {
++      return null;
++    }
++  }
++
++  return { __esModule: true, default: MockIrisGridPanel };
++});
++
++beforeEach(() => {
++  events.length = 0;
++});
++
++it('saves the grid pending panel state before the grid unmounts', () => {
++  // Golden Layout only saves state set while the panel itself unmounts, which
++  // is before its children unmount
++  const handlePanelStateUpdate = jest
++    .spyOn(PandasPanel.prototype, 'handlePanelStateUpdate')
++    .mockImplementation((panelState: PanelState) => {
++      events.push(`save ${panelState}`);
++    });
++  const props = { makeModel: jest.fn() } as unknown as React.ComponentProps<
++    typeof PandasPanel
++  >;
++  // eslint-disable-next-line react/jsx-props-no-spreading
++  const { unmount } = render(<PandasPanel {...props} />);
++
++  unmount();
++
++  expect(events).toEqual(['save pending', 'grid unmount']);
++  handlePanelStateUpdate.mockRestore();
++});
+diff --git a/packages/dashboard-core-plugins/src/panels/PandasPanel.tsx b/packages/dashboard-core-plugins/src/panels/PandasPanel.tsx
+index 72c635e79c..a592be2bf1 100644
+--- a/packages/dashboard-core-plugins/src/panels/PandasPanel.tsx
++++ b/packages/dashboard-core-plugins/src/panels/PandasPanel.tsx
+@@ -62,6 +62,11 @@ class PandasPanel extends Component<PandasPanelProps, PandasPanelState> {
+   }
+ 
+   componentWillUnmount(): void {
++    // This panel saves the grid's state, and unmounts before the grid does.
++    // Flush the grid's pending save now, while this panel's state can still
++    // be saved.
++    this.irisGridRef.current?.flushPanelState();
++
+     if (this.model != null) {
+       this.stopListening(this.model);
+     }
+diff --git a/packages/dashboard/src/DashboardLayout.test.tsx b/packages/dashboard/src/DashboardLayout.test.tsx
+index ef35c7ba4f..1986376dcb 100644
+--- a/packages/dashboard/src/DashboardLayout.test.tsx
++++ b/packages/dashboard/src/DashboardLayout.test.tsx
+@@ -16,6 +16,7 @@ import {
+   type DashboardPluginComponentProps,
+ } from './DashboardPlugin';
+ import PanelEvent from './PanelEvent';
++import usePersistentState from './usePersistentState';
+ 
+ const mockDispatch = jest.fn();
+ jest.mock('react-redux', () => ({
+@@ -119,6 +120,56 @@ const waitRAF = () =>
+       })
+   );
+ 
++/**
++ * Golden-layout emits `stateChanged` on the next animation frame. Queues the
++ * frames, with fake timers, so a test runs them when it chooses.
++ * @returns A function that runs the queued frames
++ */
++function mockAnimationFrames(): { runFrame: () => void } {
++  let frames = new Map<number, FrameRequestCallback>();
++  let nextFrameId = 1;
++  let requestFrameSpy: jest.SpyInstance;
++  let cancelFrameSpy: jest.SpyInstance;
++
++  function runFrame() {
++    const due = [...frames.values()];
++    frames.clear();
++    act(() => {
++      due.forEach(callback => callback(performance.now()));
++    });
++  }
++
++  beforeEach(() => {
++    jest.useFakeTimers({
++      now: 0,
++      doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
++    });
++    frames = new Map();
++    nextFrameId = 1;
++    requestFrameSpy = jest
++      .spyOn(window, 'requestAnimationFrame')
++      .mockImplementation(callback => {
++        const id = nextFrameId;
++        nextFrameId += 1;
++        frames.set(id, callback);
++        return id;
++      });
++    cancelFrameSpy = jest
++      .spyOn(window, 'cancelAnimationFrame')
++      .mockImplementation(id => {
++        frames.delete(id);
++      });
++  });
++
++  afterEach(() => {
++    requestFrameSpy.mockRestore();
++    cancelFrameSpy.mockRestore();
++    jest.useRealTimers();
++  });
++
++  return { runFrame };
++}
++
+ beforeEach(() => {
+   mountCounts.clear();
+ });
+@@ -268,49 +319,9 @@ describe('replacing a layout with a pending save', () => {
+     },
+   ];
+ 
+-  // Golden-layout emits `stateChanged` on the next animation frame. Frames
+-  // are queued and run on request so the tests control whether the throttle
++  // Frames are run on request so the tests control whether the throttle
+   // deadline or the replacement's `stateChanged` lands first.
+-  let frames = new Map<number, FrameRequestCallback>();
+-  let nextFrameId = 1;
+-  let requestFrameSpy: jest.SpyInstance;
+-  let cancelFrameSpy: jest.SpyInstance;
+-
+-  function runFrame() {
+-    const due = [...frames.values()];
+-    frames.clear();
+-    act(() => {
+-      due.forEach(callback => callback(performance.now()));
+-    });
+-  }
+-
+-  beforeEach(() => {
+-    jest.useFakeTimers({
+-      now: 0,
+-      doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
+-    });
+-    frames = new Map();
+-    nextFrameId = 1;
+-    requestFrameSpy = jest
+-      .spyOn(window, 'requestAnimationFrame')
+-      .mockImplementation(callback => {
+-        const id = nextFrameId;
+-        nextFrameId += 1;
+-        frames.set(id, callback);
+-        return id;
+-      });
+-    cancelFrameSpy = jest
+-      .spyOn(window, 'cancelAnimationFrame')
+-      .mockImplementation(id => {
+-        frames.delete(id);
+-      });
+-  });
+-
+-  afterEach(() => {
+-    requestFrameSpy.mockRestore();
+-    cancelFrameSpy.mockRestore();
+-    jest.useRealTimers();
+-  });
++  const { runFrame } = mockAnimationFrames();
+ 
+   /**
+    * Renders layout `a`, queues a throttled save describing it, then replaces
+@@ -377,12 +388,12 @@ describe('replacing a layout with a pending save', () => {
+     expect(savedTitles()).toEqual(['b']);
+   });
+ 
+-  it('does not save the replaced layout when unmounting flushes the save', () => {
++  it('saves the replacing layout, not the replaced one, when unmounting flushes the save', () => {
+     const { savedTitles, unmount } = renderAndReplaceLayout();
+ 
+     unmount();
+ 
+-    expect(savedTitles()).toEqual([]);
++    expect(savedTitles()).toEqual(['b']);
+   });
+ });
+ 
+@@ -609,3 +620,173 @@ describe('saved layout default values', () => {
+     expect(JSON.stringify(reloadedLayoutConfig)).not.toContain('foo');
+   });
+ });
++
++describe('closing a dashboard with a pending panel state', () => {
++  const { runFrame } = mockAnimationFrames();
++
++  /**
++   * Saves its panel state the way class panels do, by setting `panelState`
++   * in its React state, which golden-layout reads. Like a debounced save, a
++   * pending state is saved when the panel unmounts.
++   */
++  class StatefulTestPanel extends React.PureComponent<
++    Record<string, unknown>,
++    { panelState?: unknown }
++  > {
++    static displayName = 'StatefulTestPanel';
++
++    static instance: StatefulTestPanel | null = null;
++
++    constructor(props: Record<string, unknown>) {
++      super(props);
++      this.state = {};
++      StatefulTestPanel.instance = this;
++    }
++
++    componentWillUnmount(): void {
++      const { pendingPanelState } = this;
++      if (pendingPanelState !== undefined) {
++        // Like NotebookPanel, which saves with an updater function
++        // eslint-disable-next-line react/no-unused-state
++        this.setState(() => ({ panelState: pendingPanelState }));
++      }
++    }
++
++    pendingPanelState: unknown;
++
++    render(): JSX.Element {
++      return <div />;
++    }
++  }
++
++  let setFunctionalPanelState: ((state: string) => void) | null = null;
++
++  /** Saves its state the way functional panels do, with usePersistentState */
++  function FunctionalTestPanel() {
++    const [state, setState] = usePersistentState('initial', {
++      type: 'FunctionalTestPanel',
++      version: 1,
++    });
++    setFunctionalPanelState = setState;
++    return <div>{state}</div>;
++  }
++  FunctionalTestPanel.displayName = 'FunctionalTestPanel';
++
++  function StatefulTestPlugin(props: Partial<DashboardPluginComponentProps>) {
++    assertIsDashboardPluginProps(props);
++    useDashboardPanel({
++      componentName: StatefulTestPanel.displayName,
++      component: StatefulTestPanel,
++      supportedTypes: ['stateful'],
++      dashboardProps: props,
++    });
++    useDashboardPanel({
++      componentName: FunctionalTestPanel.displayName,
++      component: FunctionalTestPanel,
++      supportedTypes: ['functional'],
++      dashboardProps: props,
++    });
++    return null;
++  }
++
++  function renderDashboard(component = 'StatefulTestPanel', type = 'stateful') {
++    const onLayoutConfigChange = jest.fn<void, [DashboardLayoutConfig]>();
++    const { unmount } = render(
++      <ApiContext.Provider value={dh}>
++        <Dashboard
++          layoutConfig={[
++            {
++              type: 'stack',
++              content: [
++                {
++                  id: 'panel',
++                  type: 'react-component',
++                  component,
++                  props: { metadata: { type } },
++                  title: type,
++                },
++              ],
++            },
++          ]}
++          onLayoutConfigChange={onLayoutConfigChange}
++        >
++          <StatefulTestPlugin />
++        </Dashboard>
++      </ApiContext.Provider>
++    );
++    runFrame();
++    expect(onLayoutConfigChange).toHaveBeenCalled();
++    onLayoutConfigChange.mockClear();
++
++    const savedPanelStates = () =>
++      onLayoutConfigChange.mock.calls.map(([config]) =>
++        LayoutUtils.getPanelComponentState(config[0].content![0])
++      );
++    const savedPersistedStates = () =>
++      onLayoutConfigChange.mock.calls.map(
++        ([config]) =>
++          (
++            config[0].content![0] as {
++              persistedState?: [string, { state: unknown }][];
++            }
++          ).persistedState?.map(([, { state }]) => state)
++      );
++    return { savedPanelStates, savedPersistedStates, unmount };
++  }
++
++  it('saves a panel state whose stateChanged is still pending', () => {
++    const { savedPanelStates, unmount } = renderDashboard();
++
++    act(() => {
++      // eslint-disable-next-line react/no-unused-state
++      StatefulTestPanel.instance!.setState({ panelState: 'pending' });
++    });
++    unmount();
++
++    expect(savedPanelStates()).toEqual(['pending']);
++  });
++
++  it('saves a panel state the panel sets when it unmounts', () => {
++    const { savedPanelStates, unmount } = renderDashboard();
++
++    StatefulTestPanel.instance!.pendingPanelState = 'unmounting';
++    unmount();
++
++    expect(savedPanelStates()).toEqual(['unmounting']);
++  });
++
++  it('saves a functional panel state whose stateChanged is still pending', () => {
++    const { savedPersistedStates, unmount } = renderDashboard(
++      FunctionalTestPanel.displayName,
++      'functional'
++    );
++
++    act(() => {
++      setFunctionalPanelState!('pending');
++    });
++    unmount();
++
++    expect(savedPersistedStates()).toEqual([['pending']]);
++  });
++
++  it('keeps a functional panel state when the panel unmounts', () => {
++    const { savedPersistedStates, unmount } = renderDashboard(
++      FunctionalTestPanel.displayName,
++      'functional'
++    );
++
++    act(() => {
++      setFunctionalPanelState!('saved');
++    });
++    runFrame();
++    // Saves on the throttle's trailing edge
++    act(() => {
++      jest.runOnlyPendingTimers();
++    });
++    expect(savedPersistedStates()).toEqual([['saved']]);
++    unmount();
++
++    // Unmounting doesn't save the panel without its state
++    expect(savedPersistedStates()).toEqual([['saved']]);
++  });
++});
+diff --git a/packages/golden-layout/src/LayoutManager.ts b/packages/golden-layout/src/LayoutManager.ts
+index 60a996b639..49a7345c0d 100644
+--- a/packages/golden-layout/src/LayoutManager.ts
++++ b/packages/golden-layout/src/LayoutManager.ts
+@@ -507,6 +507,8 @@ export class LayoutManager extends EventEmitter {
+     if (this.isInitialised === false || !this.root) {
+       return;
+     }
++    // Listeners get the last state changes while the layout can still save them
++    this.root._flushEventPropagationsToLayoutManager();
+     this._onUnload();
+     $(window).off('resize', this._onResize);
+     $(window).off('unload beforeunload', this._onUnload);
+diff --git a/packages/golden-layout/src/items/AbstractContentItem.ts b/packages/golden-layout/src/items/AbstractContentItem.ts
+index e4e6c6186e..74589ae881 100644
+--- a/packages/golden-layout/src/items/AbstractContentItem.ts
++++ b/packages/golden-layout/src/items/AbstractContentItem.ts
+@@ -71,7 +71,7 @@ export default abstract class AbstractContentItem extends EventEmitter {
+ 
+   tab?: Tab;
+ 
+-  private _pendingEventPropagations: Record<string, boolean>;
++  private _pendingEventPropagations: Record<string, BubblingEvent | undefined>;
+   private _throttledEvents: string[];
+ 
+   constructor(
+@@ -627,9 +627,9 @@ export default abstract class AbstractContentItem extends EventEmitter {
+     if (this._throttledEvents.indexOf(name) === -1) {
+       this.layoutManager.emit(name, event.origin);
+     } else {
+-      if (this._pendingEventPropagations[name] !== true) {
+-        this._pendingEventPropagations[name] = true;
+-        animFrame(this._propagateEventToLayoutManager.bind(this, name, event));
++      if (this._pendingEventPropagations[name] == null) {
++        this._pendingEventPropagations[name] = event;
++        animFrame(this._propagateEventToLayoutManager.bind(this, name));
+       }
+     }
+   }
+@@ -639,8 +639,21 @@ export default abstract class AbstractContentItem extends EventEmitter {
+    *
+    * @param name the name of the event
+    */
+-  _propagateEventToLayoutManager(name: string, event: BubblingEvent) {
+-    this._pendingEventPropagations[name] = false;
++  _propagateEventToLayoutManager(name: string) {
++    const event = this._pendingEventPropagations[name];
++    if (event == null) {
++      return;
++    }
++    this._pendingEventPropagations[name] = undefined;
+     this.layoutManager.emit(name, event);
+   }
++
++  /**
++   * Emits the batched events still waiting for an animation frame now
++   */
++  _flushEventPropagationsToLayoutManager() {
++    Object.keys(this._pendingEventPropagations).forEach(name =>
++      this._propagateEventToLayoutManager(name)
++    );
++  }
+ }
+diff --git a/packages/golden-layout/src/utils/ReactComponentHandler.tsx b/packages/golden-layout/src/utils/ReactComponentHandler.tsx
+index 710bb2852f..41f53b86e2 100644
+--- a/packages/golden-layout/src/utils/ReactComponentHandler.tsx
++++ b/packages/golden-layout/src/utils/ReactComponentHandler.tsx
+@@ -30,6 +30,8 @@ export default class ReactComponentHandler {
+         nextContext: any
+       ) => void)
+     | undefined = undefined;
++  private _originalComponentWillUnmount: (() => void) | undefined = undefined;
++  private _isDestroyed = false;
+   private _initialState: unknown;
+   private _reactClass: React.ComponentClass;
+ 
+@@ -105,6 +107,9 @@ export default class ReactComponentHandler {
+       this._originalComponentWillUpdate =
+         this._reactComponent.componentWillUpdate;
+       this._reactComponent.componentWillUpdate = this._onUpdate.bind(this);
++      this._originalComponentWillUnmount =
++        this._reactComponent.componentWillUnmount;
++      this._reactComponent.componentWillUnmount = this._onUnmount.bind(this);
+       const state = this._container.getState();
+       if (state) {
+         this._reactComponent.setState(state);
+@@ -116,6 +121,7 @@ export default class ReactComponentHandler {
+    * Removes the component from the DOM and thus invokes React's unmount lifecycle
+    */
+   _destroy() {
++    this._isDestroyed = true;
+     this._container.layoutManager.removeReactChild(
+       this._key(),
+       this._portalComponent
+@@ -138,6 +144,40 @@ export default class ReactComponentHandler {
+     );
+   }
+ 
++  /**
++   * Applies the state a class component sets while it unmounts, e.g. when it
++   * flushes a debounced save, to GoldenLayout. React ignores state updates
++   * made while unmounting, so they never reach `componentWillUpdate`.
++   */
++  _onUnmount() {
++    const component = this._reactComponent as Component<
++      unknown,
++      Record<string, unknown>
++    >;
++    let nextState = component.state;
++    let isChanged = false;
++    // Shadows the prototype's setState while the component unmounts
++    component.setState = update => {
++      const partialState =
++        typeof update === 'function'
++          ? update(nextState, component.props)
++          : update;
++      if (partialState != null) {
++        nextState = { ...nextState, ...partialState };
++        isChanged = true;
++      }
++    };
++    try {
++      this._originalComponentWillUnmount?.call(component);
++    } finally {
++      delete (component as Partial<Component>).setState;
++    }
++    // A destroyed container's panel was closed, so its state is not saved
++    if (isChanged && !this._isDestroyed) {
++      this._container.setState(nextState);
++    }
++  }
++
+   /**
+    * Retrieves the react class from GoldenLayout's registry
+    * @returns react class
