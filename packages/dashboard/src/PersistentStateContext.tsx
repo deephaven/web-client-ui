@@ -11,6 +11,7 @@ import {
   makeRelativeKey,
   type PersistentStateKey,
 } from './PersistentStateKeyUtils';
+import { usePanelId } from './usePanelId';
 
 export type PersistentStateContextType = {
   /**
@@ -78,7 +79,7 @@ export type PersistentStateProviderProps = React.PropsWithChildren<{
   onChange: (state: [PersistentStateKey, PersistentState][]) => void;
 
   /**
-   * The dhId all saved keys are relative to, usually the id of the panel.
+   * The dhId all saved keys are relative to. Defaults to the id of the enclosing panel from `PanelIdContext`.
    * Keys within it are saved with it replaced by `.` to keep the saved state small.
    * Keys saved with the full dhId are still read.
    * Only read on mount, so change the provider's `key` along with it.
@@ -111,7 +112,10 @@ function getPersistableEntries(
 export function PersistentStateProvider(
   props: PersistentStateProviderProps
 ): JSX.Element {
-  const { initialState, onChange, keyRoot, children } = props;
+  const { initialState, onChange, keyRoot: keyRootProp, children } = props;
+  // Every wrapper that renders a panel's provider then saves and reads keys the same way
+  const contextPanelId = usePanelId();
+  const keyRoot = keyRootProp ?? contextPanelId ?? undefined;
 
   const isMounted = useRef(true);
   useEffect(

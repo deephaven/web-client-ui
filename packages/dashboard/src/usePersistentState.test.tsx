@@ -95,18 +95,9 @@ describe('usePersistentState', () => {
     expect(screen.getByText('default-bar')).toBeInTheDocument();
     expect(screen.getByText('default-baz')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'default-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
+      ['.::test-bar', expect.objectContaining({ state: 'default-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
@@ -128,18 +119,9 @@ describe('usePersistentState', () => {
     expect(screen.getByText('default-bar')).toBeInTheDocument();
     expect(screen.getByText('default-baz')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'default-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
+      ['.::test-bar', expect.objectContaining({ state: 'default-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
@@ -154,18 +136,9 @@ describe('usePersistentState', () => {
 
     expect(screen.getByText('updated-bar')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'updated-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
+      ['.::test-bar', expect.objectContaining({ state: 'updated-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
@@ -211,12 +184,9 @@ describe('usePersistentState', () => {
       wrapper: createWrapper({
         onChange: mockOnChange,
         initialState: [
+          ['.::test-foo', { type: 'test-foo', version: 1, state: undefined }],
           [
-            'test-panel::test-foo',
-            { type: 'test-foo', version: 1, state: undefined },
-          ],
-          [
-            'test-panel::test-bar',
+            '.::test-bar',
             { type: 'test-bar', version: 1, state: 'persisted-bar' },
           ],
         ],
@@ -227,14 +197,8 @@ describe('usePersistentState', () => {
     expect(screen.getByText('persisted-bar')).toBeInTheDocument();
     expect(screen.getByText('default-baz')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'persisted-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-bar', expect.objectContaining({ state: 'persisted-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
@@ -267,37 +231,25 @@ describe('usePersistentState', () => {
     );
 
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
     ]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Set' }));
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      ['test-panel::test-undefined', expect.objectContaining({ state: 'set' })],
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
+      ['.::test-undefined', expect.objectContaining({ state: 'set' })],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
     ]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
     ]);
 
     mockOnChange.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Update foo' }));
     expect(mockOnChange).toHaveBeenCalledTimes(1);
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'updated-foo' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'updated-foo' })],
     ]);
   });
 
@@ -328,22 +280,13 @@ describe('usePersistentState', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Update bar' }));
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'updated-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-bar', expect.objectContaining({ state: 'updated-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
 
     rerender(<BasicTestComponent key="bar" label="bar" />);
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'updated-bar' }),
-      ],
+      ['.::test-bar', expect.objectContaining({ state: 'updated-bar' })],
     ]);
 
     // The entry is kept in memory, so a component that mounts later still loads it
@@ -395,14 +338,8 @@ describe('usePersistentState', () => {
     expect(screen.queryByText('default-baz')).toBeInTheDocument();
 
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'updated-foo' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'updated-foo' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
@@ -428,18 +365,9 @@ describe('usePersistentState', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Update bar' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'default-foo' }),
-      ],
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'updated-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'default-foo' })],
+      ['.::test-bar', expect.objectContaining({ state: 'updated-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
@@ -473,7 +401,7 @@ describe('usePersistentState', () => {
 
     expect(screen.getByText('updated')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenCalledWith([
-      ['test-panel::test-foo', expect.objectContaining({ state: 'updated' })],
+      ['.::test-foo', expect.objectContaining({ state: 'updated' })],
     ]);
     expect(mockOnChange).toHaveBeenCalledTimes(1);
   });
@@ -515,10 +443,7 @@ describe('usePersistentState', () => {
     rerender(<div>Nothing</div>);
     expect(screen.getByText('Nothing')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'updated-foo' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'updated-foo' })],
     ]);
     expect(mockOnChange).toHaveBeenCalledTimes(1);
 
@@ -534,14 +459,8 @@ describe('usePersistentState', () => {
     expect(screen.getByText('default-bar')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenCalledTimes(2);
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'updated-foo' }),
-      ],
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'default-bar' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'updated-foo' })],
+      ['.::test-bar', expect.objectContaining({ state: 'default-bar' })],
     ]);
   });
 });
@@ -755,6 +674,76 @@ describe('usePersistentState keyRoot', () => {
   });
 });
 
+describe('usePersistentState default key root', () => {
+  function renderProvider({
+    panelId,
+    initialState = [],
+    onChange = jest.fn(),
+  }: {
+    panelId: string | null;
+    initialState?: [string, PersistentState][];
+    onChange?: (state: [string, PersistentState][]) => void;
+  }) {
+    return render(
+      <FiberProvider>
+        <PanelIdContext.Provider value={panelId}>
+          <PersistentStateProvider
+            initialState={initialState}
+            onChange={onChange}
+          >
+            <BasicTestComponent label="panel" />
+            <BasicTestComponent label="child" __dhId="widget/ui.table" />
+          </PersistentStateProvider>
+        </PanelIdContext.Provider>
+      </FiberProvider>
+    );
+  }
+
+  it('saves keys relative to the enclosing panel id', () => {
+    const mockOnChange = jest.fn();
+    renderProvider({ panelId: 'widget', onChange: mockOnChange });
+
+    expect(mockOnChange).toHaveBeenLastCalledWith([
+      ['.::test-panel', expect.objectContaining({ state: 'default-panel' })],
+      [
+        './ui.table::test-child',
+        expect.objectContaining({ state: 'default-child' }),
+      ],
+    ]);
+  });
+
+  it('loads relative keys against the enclosing panel id', () => {
+    renderProvider({
+      panelId: 'widget',
+      initialState: [
+        [
+          '.::test-panel',
+          { type: 'test-panel', version: 1, state: 'saved-panel' },
+        ],
+        [
+          './ui.table::test-child',
+          { type: 'test-child', version: 1, state: 'saved-child' },
+        ],
+      ],
+    });
+
+    expect(screen.getByText('saved-panel')).toBeInTheDocument();
+    expect(screen.getByText('saved-child')).toBeInTheDocument();
+  });
+
+  it('saves full keys outside a panel', () => {
+    const mockOnChange = jest.fn();
+    renderProvider({ panelId: null, onChange: mockOnChange });
+
+    expect(mockOnChange).toHaveBeenLastCalledWith([
+      [
+        'widget/ui.table::test-child',
+        expect.objectContaining({ state: 'default-child' }),
+      ],
+    ]);
+  });
+});
+
 describe('usePersistentState migrations', () => {
   test('should migrate state when version changes', () => {
     const mockOnChange = jest.fn();
@@ -786,7 +775,7 @@ describe('usePersistentState migrations', () => {
 
     expect(screen.getByText('v2')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenCalledWith([
-      ['test-panel::test-foo', expect.objectContaining({ state: 'v2' })],
+      ['.::test-foo', expect.objectContaining({ state: 'v2' })],
     ]);
     expect(mockOnChange).toHaveBeenCalledTimes(1);
   });
@@ -796,7 +785,7 @@ describe('usePersistentState migrations', () => {
 
     const initialState = [
       [
-        'test-panel::test-foo',
+        '.::test-foo',
         {
           type: 'test-foo',
           version: 1,
@@ -825,7 +814,7 @@ describe('usePersistentState migrations', () => {
 
     expect(screen.getByText('v3')).toBeInTheDocument();
     expect(mockOnChange).toHaveBeenCalledWith([
-      ['test-panel::test-foo', expect.objectContaining({ state: 'v3' })],
+      ['.::test-foo', expect.objectContaining({ state: 'v3' })],
     ]);
     expect(mockOnChange).toHaveBeenCalledTimes(1);
   });
@@ -835,7 +824,7 @@ describe('usePersistentState migrations', () => {
     const mockOnChange = jest.fn();
     const initialState = [
       [
-        'test-panel::test-foo',
+        '.::test-foo',
         {
           type: 'test-foo',
           version: 1,
@@ -868,7 +857,7 @@ describe('usePersistentState migrations', () => {
     const mockOnChange = jest.fn();
     const initialState = [
       [
-        'test-panel::test-foo',
+        '.::test-foo',
         {
           type: 'test-foo',
           version: 1,
@@ -905,7 +894,7 @@ describe('usePersistentState migrations', () => {
     const mockOnChange = jest.fn();
     const initialState = [
       [
-        'test-panel::test-foo',
+        '.::test-foo',
         {
           type: 'test-foo',
           version: 1,
@@ -940,7 +929,7 @@ describe('usePersistentState migrations', () => {
     const mockOnChange = jest.fn();
     const initialState = [
       [
-        'test-panel::test-foo',
+        '.::test-foo',
         {
           type: 'test-foo',
           version: 2,
@@ -976,18 +965,9 @@ describe('usePersistentState migrations', () => {
     expect(screen.getByText('default-baz')).toBeInTheDocument();
 
     expect(mockOnChange).toHaveBeenLastCalledWith([
-      [
-        'test-panel::test-foo',
-        expect.objectContaining({ state: 'persisted-foo' }),
-      ],
-      [
-        'test-panel::test-bar',
-        expect.objectContaining({ state: 'persisted-bar' }),
-      ],
-      [
-        'test-panel::test-baz',
-        expect.objectContaining({ state: 'default-baz' }),
-      ],
+      ['.::test-foo', expect.objectContaining({ state: 'persisted-foo' })],
+      ['.::test-bar', expect.objectContaining({ state: 'persisted-bar' })],
+      ['.::test-baz', expect.objectContaining({ state: 'default-baz' })],
     ]);
   });
 
