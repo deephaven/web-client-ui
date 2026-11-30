@@ -128,19 +128,14 @@ export function PersistentStateProvider(
       Array.isArray(initialState) &&
       initialState.flat().length === 2 * initialState.length
     ) {
-      const map = new Map<string, PersistentState>();
-      const relativelyLoadedKeys = new Set<PersistentStateKey>();
-      (initialState as [string, PersistentState][]).forEach(([key, state]) => {
-        const fullKey = expandKey(key, keyRoot);
-        if (fullKey !== key) {
-          relativelyLoadedKeys.add(fullKey);
-        } else if (relativelyLoadedKeys.has(fullKey)) {
-          // The relative key was saved more recently than the old absolute one
-          return;
-        }
-        map.set(fullKey, state);
-      });
-      return map;
+      // If both forms of a key are saved, the later one wins. Only code without keyRoot saves both,
+      // and it adds its full key after the relative one it couldn't read, so the later one is newer.
+      return new Map<string, PersistentState>(
+        (initialState as [string, PersistentState][]).map(([key, state]) => [
+          expandKey(key, keyRoot),
+          state,
+        ])
+      );
     }
     needsMigrationToMap.current = true;
     // Used to migrate from array to map

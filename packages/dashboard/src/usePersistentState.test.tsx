@@ -656,18 +656,43 @@ describe('usePersistentState keyRoot', () => {
     expect(keys).not.toContain(`${PANEL_ID}/${TABLE_PATH}::test-table`);
   });
 
-  it('prefers the relative key when both forms are saved', () => {
+  it('uses the later entry when both forms are saved', () => {
+    // The order an older dh.ui leaves them in: it can't read the relative key, so it adds the full key after it
     renderWithKeyRoot({
       initialState: [
-        [`./${TABLE_PATH}::test-table`, savedState('test-table', 'relative')],
+        [`./${TABLE_PATH}::test-table`, savedState('test-table', 'older')],
         [
           `${PANEL_ID}/${TABLE_PATH}::test-table`,
-          savedState('test-table', 'absolute'),
+          savedState('test-table', 'newer'),
         ],
       ],
     });
 
-    expect(screen.getByText('relative')).toBeInTheDocument();
+    expect(screen.getByText('newer')).toBeInTheDocument();
+  });
+
+  it('saves one relative key when both forms are saved', () => {
+    const mockOnChange = jest.fn();
+    renderWithKeyRoot({
+      initialState: [
+        [`./${TABLE_PATH}::test-table`, savedState('test-table', 'older')],
+        [
+          `${PANEL_ID}/${TABLE_PATH}::test-table`,
+          savedState('test-table', 'newer'),
+        ],
+      ],
+      onChange: mockOnChange,
+    });
+
+    const tableEntries = mockOnChange.mock.lastCall[0].filter(
+      ([key]: [string]) => key.endsWith('::test-table')
+    );
+    expect(tableEntries).toEqual([
+      [
+        `./${TABLE_PATH}::test-table`,
+        expect.objectContaining({ state: 'newer' }),
+      ],
+    ]);
   });
 
   describe('when the panel moves to a new root', () => {
