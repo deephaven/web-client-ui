@@ -547,114 +547,186 @@ describe('usePersistentState', () => {
 });
 
 describe('usePersistentState keyRoot', () => {
-  function KeyRootWrapper({
-    children,
+  // Ids shaped like the ones dh.ui builds: a widget id, then each element's name and key
+  const LAYOUT_PANEL_ID = 'J4eO1Betbowxi60qHm3QL';
+  const DASHBOARD_ID =
+    'yUfr5DyZnuqtNG9OOGzne/__main__.erd1_dashboard/deephaven.ui.components.Panel/deephaven.ui.components.Dashboard/deephaven.ui.components.Row/deephaven.ui.components.Column:0';
+  const PANEL_ID = `${DASHBOARD_ID}/deephaven.ui.components.Stack/deephaven.ui.components.Panel:summary`;
+  // Panel wrapped in a new row, e.g. after the script's layout changes
+  const MOVED_PANEL_ID = `${DASHBOARD_ID}/deephaven.ui.components.Row:1/deephaven.ui.components.Stack/deephaven.ui.components.Panel:summary`;
+  // Its key starts with the key of the panel above
+  const SIBLING_PANEL_ID = `${DASHBOARD_ID}/deephaven.ui.components.Stack/deephaven.ui.components.Panel:summary-detail`;
+  const TABLE_PATH =
+    'deephaven.ui.components.Tabs/deephaven.ui.components.Tab:summary/deephaven.ui.elements.UITable:live-aggregations';
+
+  function savedState(type: string, value: string): PersistentState {
+    return { type, version: 1, state: value };
+  }
+
+  function renderWithKeyRoot({
     initialState = [],
     onChange = jest.fn(),
+    keyRoot = PANEL_ID,
   }: {
-    children: React.ReactNode;
     initialState?: [string, PersistentState][];
     onChange?: (state: [string, PersistentState][]) => void;
-  }) {
-    return (
+    keyRoot?: string;
+  } = {}) {
+    return render(
       <FiberProvider>
-        <PanelIdContext.Provider value="other-panel">
+        <PanelIdContext.Provider value={LAYOUT_PANEL_ID}>
           <PersistentStateProvider
             initialState={initialState}
             onChange={onChange}
-            keyRoot="/ui.panel"
+            keyRoot={keyRoot}
           >
-            {children}
+            <BasicTestComponent label="root" __dhId={keyRoot} />
+            <BasicTestComponent
+              label="table"
+              __dhId={`${keyRoot}/${TABLE_PATH}`}
+            />
+            <BasicTestComponent
+              label="sibling"
+              __dhId={`${SIBLING_PANEL_ID}/${TABLE_PATH}`}
+            />
+            <BasicTestComponent label="panel" />
           </PersistentStateProvider>
         </PanelIdContext.Provider>
       </FiberProvider>
     );
   }
 
-  function renderWithKeyRoot(
-    initialState: [string, PersistentState][] = [],
-    onChange = jest.fn()
-  ) {
-    return render(
-      <KeyRootWrapper initialState={initialState} onChange={onChange}>
-        <BasicTestComponent label="root" __dhId="/ui.panel" />
-        <BasicTestComponent label="child" __dhId="/ui.panel/ui.table" />
-        <BasicTestComponent label="sibling" __dhId="/ui.panel2/ui.table" />
-        <BasicTestComponent label="panel" />
-      </KeyRootWrapper>
-    );
-  }
-
   it('saves keys within the key root relative to it', async () => {
     const mockOnChange = jest.fn();
-    renderWithKeyRoot([], mockOnChange);
+    renderWithKeyRoot({ onChange: mockOnChange });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Update child' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Update table' }));
 
     expect(mockOnChange).toHaveBeenLastCalledWith([
       ['.::test-root', expect.objectContaining({ state: 'default-root' })],
       [
-        './ui.table::test-child',
-        expect.objectContaining({ state: 'updated-child' }),
+        `./${TABLE_PATH}::test-table`,
+        expect.objectContaining({ state: 'updated-table' }),
       ],
       [
-        '/ui.panel2/ui.table::test-sibling',
+        `${SIBLING_PANEL_ID}/${TABLE_PATH}::test-sibling`,
         expect.objectContaining({ state: 'default-sibling' }),
       ],
       [
-        'other-panel::test-panel',
+        `${LAYOUT_PANEL_ID}::test-panel`,
         expect.objectContaining({ state: 'default-panel' }),
       ],
     ]);
   });
 
   it('loads both relative and absolute keys', () => {
-    renderWithKeyRoot([
-      ['.::test-root', { type: 'test-root', version: 1, state: 'saved-root' }],
-      [
-        '/ui.panel/ui.table::test-child',
-        { type: 'test-child', version: 1, state: 'saved-child' },
+    renderWithKeyRoot({
+      initialState: [
+        ['.::test-root', savedState('test-root', 'saved-root')],
+        [
+          `${PANEL_ID}/${TABLE_PATH}::test-table`,
+          savedState('test-table', 'saved-table'),
+        ],
+        [
+          `${SIBLING_PANEL_ID}/${TABLE_PATH}::test-sibling`,
+          savedState('test-sibling', 'saved-sibling'),
+        ],
       ],
-      [
-        '/ui.panel2/ui.table::test-sibling',
-        { type: 'test-sibling', version: 1, state: 'saved-sibling' },
-      ],
-    ]);
+    });
 
     expect(screen.getByText('saved-root')).toBeInTheDocument();
-    expect(screen.getByText('saved-child')).toBeInTheDocument();
+    expect(screen.getByText('saved-table')).toBeInTheDocument();
     expect(screen.getByText('saved-sibling')).toBeInTheDocument();
   });
 
   it('rewrites absolute keys in the relative form', () => {
     const mockOnChange = jest.fn();
-    renderWithKeyRoot(
-      [
+    renderWithKeyRoot({
+      initialState: [
         [
-          '/ui.panel/ui.table::test-child',
-          { type: 'test-child', version: 1, state: 'saved-child' },
+          `${PANEL_ID}/${TABLE_PATH}::test-table`,
+          savedState('test-table', 'saved-table'),
         ],
       ],
-      mockOnChange
-    );
+      onChange: mockOnChange,
+    });
 
     const keys = mockOnChange.mock.lastCall[0].map(([key]: [string]) => key);
-    expect(keys).toContain('./ui.table::test-child');
-    expect(keys).not.toContain('/ui.panel/ui.table::test-child');
+    expect(keys).toContain(`./${TABLE_PATH}::test-table`);
+    expect(keys).not.toContain(`${PANEL_ID}/${TABLE_PATH}::test-table`);
   });
 
   it('prefers the relative key when both forms are saved', () => {
-    const state = (value: string) => ({
-      type: 'test-child',
-      version: 1,
-      state: value,
+    renderWithKeyRoot({
+      initialState: [
+        [`./${TABLE_PATH}::test-table`, savedState('test-table', 'relative')],
+        [
+          `${PANEL_ID}/${TABLE_PATH}::test-table`,
+          savedState('test-table', 'absolute'),
+        ],
+      ],
     });
-    renderWithKeyRoot([
-      ['./ui.table::test-child', state('relative-child')],
-      ['/ui.panel/ui.table::test-child', state('absolute-child')],
-    ]);
 
-    expect(screen.getByText('relative-child')).toBeInTheDocument();
+    expect(screen.getByText('relative')).toBeInTheDocument();
+  });
+
+  describe('when the panel moves to a new root', () => {
+    it('loads relative keys under the new root', () => {
+      renderWithKeyRoot({
+        keyRoot: MOVED_PANEL_ID,
+        initialState: [
+          ['.::test-root', savedState('test-root', 'saved-root')],
+          [
+            `./${TABLE_PATH}::test-table`,
+            savedState('test-table', 'saved-table'),
+          ],
+        ],
+      });
+
+      expect(screen.getByText('saved-root')).toBeInTheDocument();
+      expect(screen.getByText('saved-table')).toBeInTheDocument();
+    });
+
+    it('saves state loaded with relative keys under the new root', () => {
+      const mockOnChange = jest.fn();
+      renderWithKeyRoot({
+        keyRoot: MOVED_PANEL_ID,
+        initialState: [
+          [
+            `./${TABLE_PATH}::test-table`,
+            savedState('test-table', 'saved-table'),
+          ],
+        ],
+        onChange: mockOnChange,
+      });
+
+      expect(mockOnChange).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          [
+            `./${TABLE_PATH}::test-table`,
+            expect.objectContaining({ state: 'saved-table' }),
+          ],
+        ])
+      );
+    });
+
+    it('does not load absolute keys saved under the old root', () => {
+      const mockOnChange = jest.fn();
+      const oldKey = `${PANEL_ID}/${TABLE_PATH}::test-table`;
+      renderWithKeyRoot({
+        keyRoot: MOVED_PANEL_ID,
+        initialState: [[oldKey, savedState('test-table', 'saved-table')]],
+        onChange: mockOnChange,
+      });
+
+      expect(screen.getByText('default-table')).toBeInTheDocument();
+      // The old entry is still saved as it was
+      expect(mockOnChange).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          [oldKey, expect.objectContaining({ state: 'saved-table' })],
+        ])
+      );
+    });
   });
 });
 

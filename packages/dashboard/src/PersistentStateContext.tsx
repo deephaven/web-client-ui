@@ -6,6 +6,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {
+  expandKey,
+  makeRelativeKey,
+  type PersistentStateKey,
+} from './PersistentStateKeyUtils';
 
 export type PersistentStateContextType = {
   /**
@@ -81,55 +86,8 @@ export type PersistentStateProviderProps = React.PropsWithChildren<{
   keyRoot?: string;
 }>;
 
-type PersistentStateKey = string;
-
-const RELATIVE_KEY_ROOT = '.';
-
 function makeKey(dhId: string, type: string): PersistentStateKey {
   return `${dhId}::${type}`;
-}
-
-/**
- * Replaces the key root at the start of a key with `.`
- * @param key The key to make relative
- * @param keyRoot The dhId the key is relative to
- * @returns The relative key, or the key unchanged if it isn't within the key root
- */
-function makeRelativeKey(
-  key: PersistentStateKey,
-  keyRoot: string | undefined
-): PersistentStateKey {
-  if (
-    keyRoot != null &&
-    keyRoot !== '' &&
-    (key.startsWith(`${keyRoot}/`) || key.startsWith(`${keyRoot}::`))
-  ) {
-    return `${RELATIVE_KEY_ROOT}${key.slice(keyRoot.length)}`;
-  }
-  return key;
-}
-
-function isRelativeKey(key: PersistentStateKey): boolean {
-  return (
-    key.startsWith(`${RELATIVE_KEY_ROOT}/`) ||
-    key.startsWith(`${RELATIVE_KEY_ROOT}::`)
-  );
-}
-
-/**
- * Replaces the `.` at the start of a relative key with the key root
- * @param key The key to expand
- * @param keyRoot The dhId the key is relative to
- * @returns The full key, or the key unchanged if it isn't relative
- */
-function expandKey(
-  key: PersistentStateKey,
-  keyRoot: string | undefined
-): PersistentStateKey {
-  if (keyRoot != null && keyRoot !== '' && isRelativeKey(key)) {
-    return `${keyRoot}${key.slice(RELATIVE_KEY_ROOT.length)}`;
-  }
-  return key;
 }
 
 /**
