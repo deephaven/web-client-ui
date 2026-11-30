@@ -279,6 +279,11 @@ export async function pasteInMonaco(
   const isMac = os.platform() === 'darwin';
   const modifier = isMac ? 'Meta' : 'Control';
 
+  // The editor is created once Monaco loads, so it may not exist yet. It must
+  // exist before copying, because the console editor takes focus when it is
+  // created and would otherwise steal the copy keystroke from the textarea.
+  await locator.locator('textarea').waitFor({ state: 'attached' });
+
   // Create a hidden textarea with the contents to paste
   const inputId = await page.evaluate(async evalText => {
     const tempInput = document.createElement('textarea');
@@ -287,6 +292,7 @@ export async function pasteInMonaco(
     tempInput.style.width = '0';
     tempInput.style.height = '0';
     document.body.appendChild(tempInput);
+    tempInput.focus();
     tempInput.select();
     return tempInput.id;
   }, text);
@@ -298,9 +304,6 @@ export async function pasteInMonaco(
   await page.evaluate(id => {
     document.getElementById(id)?.remove();
   }, inputId);
-
-  // The editor is created once Monaco loads, so it may not exist yet
-  await locator.locator('textarea').waitFor({ state: 'attached' });
 
   // Focus monaco
   await locator.click();
