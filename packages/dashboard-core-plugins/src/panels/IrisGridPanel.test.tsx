@@ -210,9 +210,12 @@ it('does not loop when the advancedSettings change is rebased over a pending upd
   MockIrisGrid.mockClear();
   // IrisGrid reports its state to the panel on every update. Throws React's
   // maximum update depth error if that report schedules panel updates forever.
-  MockIrisGrid.mockImplementation(({ onStateChange }) => {
+  MockIrisGrid.mockImplementation(props => {
     React.useLayoutEffect(() => {
-      onStateChange({}, {});
+      props.onStateChange(
+        makeIrisGridStateFromProps(props),
+        makeGridStateFromProps(props)
+      );
     });
     return null;
   });
