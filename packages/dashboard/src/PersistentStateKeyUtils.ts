@@ -2,6 +2,12 @@ export type PersistentStateKey = string;
 
 export const RELATIVE_KEY_ROOT = '.';
 
+/** Separates the elements of a dhId */
+export const DH_ID_SEPARATOR = '/';
+
+/** Separates a key's dhId from its state type */
+export const TYPE_SEPARATOR = '::';
+
 /**
  * Replaces the key root at the start of a key with `.`
  * @param key The key to make relative
@@ -28,7 +34,10 @@ export function isKeyWithinRoot(
   key: PersistentStateKey,
   keyRoot: string
 ): boolean {
-  return key.startsWith(`${keyRoot}/`) || key.startsWith(`${keyRoot}::`);
+  return (
+    key.startsWith(`${keyRoot}${DH_ID_SEPARATOR}`) ||
+    key.startsWith(`${keyRoot}${TYPE_SEPARATOR}`)
+  );
 }
 
 /**

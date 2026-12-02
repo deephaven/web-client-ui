@@ -10,6 +10,7 @@ import {
   expandKey,
   makeRelativeKey,
   type PersistentStateKey,
+  TYPE_SEPARATOR,
 } from './PersistentStateKeyUtils';
 import { usePanelId } from './usePanelId';
 
@@ -88,7 +89,7 @@ export type PersistentStateProviderProps = React.PropsWithChildren<{
 }>;
 
 function makeKey(dhId: string, type: string): PersistentStateKey {
-  return `${dhId}::${type}`;
+  return `${dhId}${TYPE_SEPARATOR}${type}`;
 }
 
 /**
