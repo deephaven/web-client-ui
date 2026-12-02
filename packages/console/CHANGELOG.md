@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+**Note:** Version bump only for package @deephaven/console
+
+## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
+
+### Bug Fixes
+
+- Auto-focus console input only if nothing else is active ([#2851](https://github.com/deephaven/web-client-ui/issues/2851)) ([88ba808](https://github.com/deephaven/web-client-ui/commit/88ba8083ea451fff232337a01ae96881b1cddb33))
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+### Bug Fixes
+
+- keep console stuck to bottom when a scroll event arrives after a layout change ([#2804](https://github.com/deephaven/web-client-ui/issues/2804)) ([8002b23](https://github.com/deephaven/web-client-ui/commit/8002b23eeda0c5d6f8d67b21ecca56b26c88c7b7)), closes [#2795](https://github.com/deephaven/web-client-ui/issues/2795)
+
 ## [1.32.0](https://github.com/deephaven/web-client-ui/compare/v1.31.0...v1.32.0) (2026-10-19)
 
 **Note:** Version bump only for package @deephaven/console

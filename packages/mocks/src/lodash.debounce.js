@@ -15,8 +15,10 @@ const debounce = jest.fn((callback, delay) => {
 
   const flush = jest.fn(() => {
     if (timer) {
-      callback.apply(lastThis, pendingArgs);
+      // Clear the timer first, like lodash, so a callback that throws doesn't leave it to fire later
+      const args = pendingArgs;
       cancel();
+      callback.apply(lastThis, args);
     }
   });
 

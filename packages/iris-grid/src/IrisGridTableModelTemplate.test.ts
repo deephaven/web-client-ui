@@ -4,6 +4,9 @@ import { Formatter } from '@deephaven/jsapi-utils';
 import { GridRange } from '@deephaven/grid';
 import IrisGridTableModelTemplate from './IrisGridTableModelTemplate';
 import IrisGridTestUtils from './IrisGridTestUtils';
+import IrisGridUtils from './IrisGridUtils';
+import AggregationOperation from './sidebar/aggregations/AggregationOperation';
+import { type UITotalsTableConfig } from './CommonTypes';
 
 const irisGridTestUtils = new IrisGridTestUtils(dh);
 
@@ -80,6 +83,45 @@ describe('hasUniqueSelectionKeys', () => {
     (model.table as DhType.Table & { getAttribute: jest.Mock }).getAttribute =
       jest.fn(() => 'false');
     expect(model.hasUniqueSelectionKeys).toBe(false);
+  });
+});
+
+// ─── isViewportPending ────────────────────────────────────────────────────────
+
+describe('isViewportPending', () => {
+  function makeLoadedModel(
+    size: number,
+    viewportBottom: number,
+    loadedRowCount: number
+  ): IrisGridTableModelTemplate {
+    const columns = irisGridTestUtils.makeColumns(3);
+    const model = makeModel(columns, size);
+    model.viewport = { top: 0, bottom: viewportBottom, columns };
+    model.viewportData = {
+      offset: 0,
+      rows: Array.from({ length: loadedRowCount }, () => ({
+        data: new Map(columns.map(c => [c.index, { value: 'x' }])),
+      })),
+    };
+    return model;
+  }
+
+  it('is pending before any data is loaded', () => {
+    const model = makeModel();
+    expect(model.isViewportPending).toBe(true);
+  });
+
+  it('is not pending when every table row is loaded and the viewport extends past the end of the table', () => {
+    expect(makeLoadedModel(13, 40, 13).isViewportPending).toBe(false);
+  });
+
+  it('is pending when rows that exist in the table have not loaded yet', () => {
+    expect(makeLoadedModel(13, 40, 5).isViewportPending).toBe(true);
+    expect(makeLoadedModel(1000, 40, 20).isViewportPending).toBe(true);
+  });
+
+  it('is not pending when the loaded rows cover the viewport of a large table', () => {
+    expect(makeLoadedModel(1000, 40, 41).isViewportPending).toBe(false);
   });
 });
 
@@ -428,5 +470,70 @@ describe('textSnapshotByKeys', () => {
       false
     );
     expect(result).toBe('');
+  });
+});
+
+describe('copyTotalsData', () => {
+  let model: IrisGridTableModelTemplate;
+
+  function makeTotalsData(
+    rows: { get: (col: DhType.Column) => unknown }[]
+  ): DhType.ViewportData {
+    return {
+      columns: model.columns,
+      rows: rows.map(row => ({ ...row, getFormat: () => null })),
+    } as unknown as DhType.ViewportData;
+  }
+
+  beforeEach(() => {
+    model = makeModel(irisGridTestUtils.makeColumns(2), 5);
+    model.totals = {
+      operationMap: {},
+      operationOrder: [AggregationOperation.SUM],
+      showOnTop: true,
+      defaultOperation: AggregationOperation.SUM,
+    } as unknown as UITotalsTableConfig;
+  });
+
+  it('stores the totals row values', () => {
+    model.copyTotalsData(makeTotalsData([{ get: col => col.index + 10 }]));
+
+    expect(model.valueForCell(0, 0)).toBe(10);
+    expect(model.valueForCell(1, 0)).toBe(11);
+  });
+
+  it('clears previous totals when the totals table has no rows', () => {
+    model.copyTotalsData(makeTotalsData([{ get: col => col.index + 10 }]));
+    expect(model.textForCell(0, 0)).not.toBe('');
+
+    model.copyTotalsData(makeTotalsData([]));
+
+    expect(model.valueForCell(0, 0)).toBeUndefined();
+    expect(model.valueForCell(1, 0)).toBeUndefined();
+    expect(model.textForCell(0, 0)).toBe('');
+  });
+});
+
+describe('handleCustomColumnsChanged', () => {
+  it('removes missing columns from column header groups and re-indexes them', () => {
+    const columns = irisGridTestUtils.makeColumns(3, 'name_');
+    const model = makeModel(columns);
+    model.columnHeaderGroups = IrisGridUtils.parseColumnHeaderGroups(model, [
+      { name: 'Group', children: ['name_1', 'name_2'], color: null },
+    ]).groups;
+
+    (model.table as { columns: DhType.Column[] }).columns = [
+      columns[0],
+      columns[2],
+    ];
+    model.handleCustomColumnsChanged();
+
+    expect(
+      model.columnHeaderGroups.map(({ name, children, childIndexes }) => ({
+        name,
+        children,
+        childIndexes,
+      }))
+    ).toEqual([{ name: 'Group', children: ['name_2'], childIndexes: [1] }]);
   });
 });

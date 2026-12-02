@@ -507,6 +507,8 @@ export class LayoutManager extends EventEmitter {
     if (this.isInitialised === false || !this.root) {
       return;
     }
+    // Listeners get the last state changes while the layout can still save them
+    this.root._flushEventPropagationsToLayoutManager();
     this._onUnload();
     $(window).off('resize', this._onResize);
     $(window).off('unload beforeunload', this._onUnload);
@@ -797,6 +799,18 @@ export class LayoutManager extends EventEmitter {
   /*************************
    * PACKAGE PRIVATE
    *************************/
+
+  /**
+   * The element that marks an item's position in the layout DOM.
+   * A maximised item's element is moved to the top of the root, and a placeholder holds its place,
+   * so DOM insertions relative to the item must use the placeholder instead.
+   */
+  _$getLayoutElement(contentItem: AbstractContentItem): JQuery<HTMLElement> {
+    return contentItem === this._maximisedItem
+      ? this._maximisePlaceholder
+      : contentItem.element;
+  }
+
   _$maximiseItem(contentItem: AbstractContentItem) {
     if (this._maximisedItem !== null) {
       this._$minimiseItem(this._maximisedItem);

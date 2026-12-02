@@ -3,6 +3,72 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Features
+
+- DH-24331: Omit default values from dehydrated layouts and grid state ([#2820](https://github.com/deephaven/web-client-ui/issues/2820)) ([d9bcd84](https://github.com/deephaven/web-client-ui/commit/d9bcd84161dd6a9cae185a0e73854d643bd7b00e))
+- DH-24424: Store persisted panel state keys relative to their panel ([#2863](https://github.com/deephaven/web-client-ui/issues/2863)) ([d36a055](https://github.com/deephaven/web-client-ui/commit/d36a0557b9aadda4a64776bcc5658d8abb3f2b99))
+- DH-24605: Share react/jsx-runtime with plugins ([#2865](https://github.com/deephaven/web-client-ui/issues/2865)) ([6d70fed](https://github.com/deephaven/web-client-ui/commit/6d70feddb12a621e1a230b3c448eb66b435f1c3f))
+
+### Bug Fixes
+
+- DH-24481: Save pending panel state when a dashboard is closed ([#2858](https://github.com/deephaven/web-client-ui/issues/2858)) ([f239e9b](https://github.com/deephaven/web-client-ui/commit/f239e9b18246ef66b5287a9521b47314d7dd11e2)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24482: Keep filters on their columns when a custom column is removed ([#2856](https://github.com/deephaven/web-client-ui/issues/2856)) ([1beac18](https://github.com/deephaven/web-client-ui/commit/1beac186190bdfcdf932db69caaf773389be967b)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24488: Remove a deleted custom column from its column header group ([#2857](https://github.com/deephaven/web-client-ui/issues/2857)) ([cc860a7](https://github.com/deephaven/web-client-ui/commit/cc860a7f9c7621def99883cc41b04dfea2f670e4)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24607: Fix IrisGridPanel hydration test fails from a leftover debounce timer ([#2866](https://github.com/deephaven/web-client-ui/issues/2866)) ([9154c22](https://github.com/deephaven/web-client-ui/commit/9154c221759f7a53b981c2e2cbe7204dd6d4c7f0))
+- Stop render loop when an Advanced Settings toggle is rebased ([#2852](https://github.com/deephaven/web-client-ui/issues/2852)) ([705afbd](https://github.com/deephaven/web-client-ui/commit/705afbd99a7eb7d5ef9ca28d2a733cc6705d1db9)), closes [#2787](https://github.com/deephaven/web-client-ui/issues/2787), references [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185)
+- Stop the "Waiting for viewport..." bar sticking on tables shorter than the viewport ([#2810](https://github.com/deephaven/web-client-ui/issues/2810)) ([5fb701d](https://github.com/deephaven/web-client-ui/commit/5fb701dfc6689d381a8a08327ee2d818ed62708e)), closes [#2792](https://github.com/deephaven/web-client-ui/issues/2792)
+
+## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
+
+### Bug Fixes
+
+- Auto-focus console input only if nothing else is active ([#2851](https://github.com/deephaven/web-client-ui/issues/2851)) ([88ba808](https://github.com/deephaven/web-client-ui/commit/88ba8083ea451fff232337a01ae96881b1cddb33))
+- DH-24324: Move model transform after custom columns in the model queue ([#2821](https://github.com/deephaven/web-client-ui/issues/2821)) ([ba00829](https://github.com/deephaven/web-client-ui/commit/ba008292e9ee6c6b09c491ef705e29d316f787d0))
+- DH-24418: PersistentStateProvider should not persist undefined panel state ([#2830](https://github.com/deephaven/web-client-ui/issues/2830)) ([0691a04](https://github.com/deephaven/web-client-ui/commit/0691a044323d7a45b7789cb1f36ca20b70dc159f))
+- DH-24490: Fix advancedFilter applying same filter multiple times ([#2849](https://github.com/deephaven/web-client-ui/issues/2849)) ([31931ad](https://github.com/deephaven/web-client-ui/commit/31931ad1b2ad3452ff46bfdad36ff39a8021d806))
+- **iris-grid:** DH-24329: Don't overwrite quick filter input while typing ([#2847](https://github.com/deephaven/web-client-ui/issues/2847)) ([84e3ba1](https://github.com/deephaven/web-client-ui/commit/84e3ba1791649d8c6222532278826c229372043e))
+- Keep grid hover coordinates when WebKit reports a leave during a drag ([#2825](https://github.com/deephaven/web-client-ui/issues/2825)) ([70fd8db](https://github.com/deephaven/web-client-ui/commit/70fd8dbf20bc164ba552d729e61d0f984b908288)), closes [#2819](https://github.com/deephaven/web-client-ui/issues/2819)
+- Keep Stack views mounted across push and pop transitions ([#2789](https://github.com/deephaven/web-client-ui/issues/2789)) ([4883379](https://github.com/deephaven/web-client-ui/commit/48833794247a767513e08dd86fcca48d9356ac29)), closes [#2785](https://github.com/deephaven/web-client-ui/issues/2785) [#2793](https://github.com/deephaven/web-client-ui/issues/2793)
+- Support standard JS RangeSet iterators in CSV download ([#2846](https://github.com/deephaven/web-client-ui/issues/2846)) ([3b430ca](https://github.com/deephaven/web-client-ui/commit/3b430ca37731c49fc42796fe526eb4df3bf0f8ad)), closes [#2844](https://github.com/deephaven/web-client-ui/issues/2844), references [deephaven-core#8300](https://github.com/deephaven-core/issues/8300) [#2842](https://github.com/deephaven/web-client-ui/issues/2842)
+
+## [1.34.2](https://github.com/deephaven/web-client-ui/compare/v1.34.1...v1.34.2) (2026-11-20)
+
+### Bug Fixes
+
+- **iris-grid:** Keep caller `this` for inner model methods in IrisGridProxyModel ([#2842](https://github.com/deephaven/web-client-ui/issues/2842)) ([63c01bc](https://github.com/deephaven/web-client-ui/commit/63c01bc02e0409ee4626f2b70870af0e16d13733)), closes [#2824](https://github.com/deephaven/web-client-ui/issues/2824), references [#2824](https://github.com/deephaven/web-client-ui/issues/2824) [#2824](https://github.com/deephaven/web-client-ui/issues/2824)
+
+## [1.34.1](https://github.com/deephaven/web-client-ui/compare/v1.34.0...v1.34.1) (2026-11-19)
+
+### Bug Fixes
+
+- **grid:** Base rollup tree markers on grid metrics, not live model ([#2834](https://github.com/deephaven/web-client-ui/issues/2834)) ([6a27295](https://github.com/deephaven/web-client-ui/commit/6a272952baf14ab5665e42da63d93f9086fe9732)), closes [#2831](https://github.com/deephaven/web-client-ui/issues/2831)
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+### Features
+
+- DH-24027: Added abortable util to support CLI ([#2823](https://github.com/deephaven/web-client-ui/issues/2823)) ([7e4f6db](https://github.com/deephaven/web-client-ui/commit/7e4f6db95d13f17520d222cca078812c63c16ffa))
+
+### Bug Fixes
+
+- DH-24090: Fix stale data in totals row on empty filtered table ([#2811](https://github.com/deephaven/web-client-ui/issues/2811)) ([c846b6b](https://github.com/deephaven/web-client-ui/commit/c846b6baa92086ff33c98307c7da8d2863a52f3a))
+- DH-24399: Keep panels opened while another is maximised in their layout position ([#2822](https://github.com/deephaven/web-client-ui/issues/2822)) ([7b5bf13](https://github.com/deephaven/web-client-ui/commit/7b5bf131a2cb38ddee9a50420e02cfdc10c6ca23))
+- keep console stuck to bottom when a scroll event arrives after a layout change ([#2804](https://github.com/deephaven/web-client-ui/issues/2804)) ([8002b23](https://github.com/deephaven/web-client-ui/commit/8002b23eeda0c5d6f8d67b21ecca56b26c88c7b7)), closes [#2795](https://github.com/deephaven/web-client-ui/issues/2795)
+- Keep loaded notebook content when panel state save is batched with load ([#2805](https://github.com/deephaven/web-client-ui/issues/2805)) ([ebfc048](https://github.com/deephaven/web-client-ui/commit/ebfc048b10f925b348d399be41b26503bfcce095)), closes [#2798](https://github.com/deephaven/web-client-ui/issues/2798)
+
+### Performance Improvements
+
+- DH-24203: Improve grid rendering performance for ticking tables ([#2812](https://github.com/deephaven/web-client-ui/issues/2812)) ([430c721](https://github.com/deephaven/web-client-ui/commit/430c72172434bb8e96ecf3810636602ab5f97d4b))
+- **grid:** DH-24203: More grid performance improvements ([#2824](https://github.com/deephaven/web-client-ui/issues/2824)) ([2cd5aec](https://github.com/deephaven/web-client-ui/commit/2cd5aecf8a3e010608fb126e7d4b1bc7ade6e4e1))
+
+## [1.33.2](https://github.com/deephaven/web-client-ui/compare/v1.33.1...v1.33.2) (2026-11-12)
+
+### Bug Fixes
+
+- DH-24300: Fix custom columns breaks Javascript table plugin ([#2814](https://github.com/deephaven/web-client-ui/issues/2814)) ([0bab596](https://github.com/deephaven/web-client-ui/commit/0bab596c9c60a0613f1e6cfcd349203960fe85bb))
+
 ## [1.33.1](https://github.com/deephaven/web-client-ui/compare/v1.33.0...v1.33.1) (2026-11-04)
 
 ### Bug Fixes

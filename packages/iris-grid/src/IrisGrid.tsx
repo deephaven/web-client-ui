@@ -158,7 +158,7 @@ import { DEFAULT_REGISTRY, IrisGridContext } from './IrisGridContextProvider';
 import IrisGridModel from './IrisGridModel';
 import { isKeyedGridModel } from './KeyedGridModel';
 import { KeyedSelection, type GetKeyedModel } from './KeyedSelection';
-import IrisGridUtils from './IrisGridUtils';
+import IrisGridUtils, { DEFAULT_AGGREGATION_SETTINGS } from './IrisGridUtils';
 import CrossColumnSearch from './CrossColumnSearch';
 import {
   isPartitionedGridModel,
@@ -219,11 +219,6 @@ const SET_FILTER_DEBOUNCE = 250;
 const SEEK_ROW_DEBOUNCE = 250;
 
 const SET_CONDITIONAL_FORMAT_DEBOUNCE = 250;
-
-const DEFAULT_AGGREGATION_SETTINGS = Object.freeze({
-  aggregations: EMPTY_ARRAY,
-  showOnTop: false,
-});
 
 const UNFORMATTED_DATE_PATTERN = `yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSS z`;
 
@@ -999,6 +994,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     if (model !== prevProps.model) {
       this.stopListening(prevProps.model);
       this.startListening(model);
+      this.modelColumns = undefined;
     }
 
     // The renderer and mouse handlers flow through memoized getters in
@@ -1114,6 +1110,9 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
   }
 
   grid: Grid | null;
+
+  // The columns the filters are keyed by while a custom columns change is pending
+  private modelColumns?: readonly DhType.Column[];
 
   lastFocusedFilterBarColumn?: number;
 
@@ -1914,18 +1913,26 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
 
     this.startLoading('Filtering...', { resetRanges: true });
 
-    this.setState(({ advancedFilters }) => {
-      const newAdvancedFilters = new Map(advancedFilters);
-      if (filter == null) {
-        newAdvancedFilters.delete(modelIndex);
-      } else {
-        newAdvancedFilters.set(modelIndex, {
-          filter,
-          options,
-        });
-      }
-      return { advancedFilters: newAdvancedFilters };
-    });
+    // React may replay this updater with the same input when a lower priority
+    // update is pending. Memoize on the input map so replays return the same
+    // reference and the filter is not re-applied to the model.
+    const buildAdvancedFilters = memoize(
+      (
+        advancedFilters: ReadonlyAdvancedFilterMap
+      ): ReadonlyAdvancedFilterMap => {
+        const newAdvancedFilters = new Map(advancedFilters);
+        if (filter == null) {
+          newAdvancedFilters.delete(modelIndex);
+        } else {
+          newAdvancedFilters.set(modelIndex, { filter, options });
+        }
+        return newAdvancedFilters;
+      },
+      { max: 1 }
+    );
+    this.setState(({ advancedFilters }) => ({
+      advancedFilters: buildAdvancedFilters(advancedFilters),
+    }));
   }
 
   /**
@@ -3925,6 +3932,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       quickFilters,
       advancedFilters,
       selectDistinctColumns,
+      columnHeaderGroups,
     } = this.state;
 
     const { columns } = model;
@@ -3977,6 +3985,27 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
           this.setState({ advancedFilters: newAdvancedFilters });
         }
       }
+      const newColumnHeaderGroups =
+        IrisGridUtils.removeMissingColumnsFromColumnHeaderGroups(
+          columnHeaderGroups,
+          name =>
+            !removedColumnNames.includes(name) &&
+            model.getColumnIndexByName(name) != null
+        );
+      if (
+        newColumnHeaderGroups.length !== columnHeaderGroups.length ||
+        newColumnHeaderGroups.some(
+          (group, i) => group !== columnHeaderGroups[i]
+        )
+      ) {
+        log.debug(`removing removed custom columns from header groups...`);
+        this.setState({
+          columnHeaderGroups: IrisGridUtils.parseColumnHeaderGroups(
+            model,
+            newColumnHeaderGroups
+          ).groups,
+        });
+      }
       if (!deepEqual(movedColumns, newMovedColumns)) {
         log.debug(
           `change moved columns for removed custom columns`,
@@ -3993,6 +4022,12 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       }
     }
 
+    if (!deepEqual(oldCustomColumns, customColumns)) {
+      // Keep the columns the filters are keyed by until the model has the new
+      // columns. Keep the earliest, if the model hasn't changed them yet.
+      this.modelColumns ??= columns;
+    }
+
     this.setState({ customColumns });
     if (customColumns.length > 0) {
       // If there are no custom columns, the change handler never fires
@@ -4005,6 +4040,8 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     log.debug('Model columns changed');
     const { isReady } = this.state;
     if (isReady) {
+      this.remapFiltersToModelColumns();
+      this.syncColumnHeaderGroupsFromModel();
       this.updateMetrics();
 
       // Make sure stopLoading() is called after the updateMetrics call,
@@ -4012,6 +4049,64 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       this.stopLoading();
     } else {
       this.loadTableState();
+    }
+  }
+
+  /**
+   * Re-keys the filters to the model's columns after custom columns changed
+   * them. Columns can move, e.g. removing an added custom column moves the
+   * columns after it, while removing one that replaced a column moves none.
+   */
+  private remapFiltersToModelColumns(): void {
+    const oldColumns = this.modelColumns;
+    const { model } = this.props;
+    // Applying custom columns gives the model a new columns array. Changes
+    // that keep the array, e.g. freezing a column, don't complete the change.
+    if (oldColumns == null || oldColumns === model.columns) {
+      return;
+    }
+    this.modelColumns = undefined;
+    const { quickFilters, advancedFilters } = this.state;
+    const newQuickFilters = IrisGridUtils.remapFiltersToColumns(
+      quickFilters,
+      oldColumns,
+      model.columns
+    );
+    const newAdvancedFilters = IrisGridUtils.remapFiltersToColumns(
+      advancedFilters,
+      oldColumns,
+      model.columns
+    );
+    if (!deepEqual([...newQuickFilters.keys()], [...quickFilters.keys()])) {
+      log.debug('re-keying quick filters to the new columns');
+      this.requestQuickFiltersChange(newQuickFilters);
+    }
+    if (
+      !deepEqual([...newAdvancedFilters.keys()], [...advancedFilters.keys()])
+    ) {
+      log.debug('re-keying advanced filters to the new columns');
+      this.setState({ advancedFilters: newAdvancedFilters });
+    }
+  }
+
+  /**
+   * Adopts the model's column header groups when they're the same groups as
+   * this grid's, so the grid has the child column indexes the model re-parsed
+   * them with after its columns changed (e.g. a custom column was removed).
+   * Groups that differ, e.g. those of a rollup that replaced the model, are
+   * left alone so this grid's groups come back when it's removed.
+   */
+  private syncColumnHeaderGroupsFromModel(): void {
+    const { model } = this.props;
+    const { columnHeaderGroups } = this.state;
+    const modelGroups = model.columnHeaderGroups;
+    if (modelGroups === columnHeaderGroups) {
+      return;
+    }
+    const toConfig = (groups: readonly ColumnHeaderGroup[]) =>
+      groups.map(({ name, children }) => ({ name, children }));
+    if (deepEqual(toConfig(modelGroups), toConfig(columnHeaderGroups))) {
+      this.setState({ columnHeaderGroups: modelGroups });
     }
   }
 
