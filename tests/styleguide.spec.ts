@@ -41,6 +41,7 @@ const sampleSectionIds: string[] = [
   'sample-section-grids-iris',
   'sample-section-grids-iris-compact',
   'sample-section-grids-iris-spacious',
+  'sample-section-grids-iris-read-only',
   'sample-section-charts',
   'sample-section-error-views',
   'sample-section-xcomponents',
