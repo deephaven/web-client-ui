@@ -4,6 +4,7 @@ import { Formatter } from '@deephaven/jsapi-utils';
 import { GridRange } from '@deephaven/grid';
 import IrisGridTableModelTemplate from './IrisGridTableModelTemplate';
 import IrisGridTestUtils from './IrisGridTestUtils';
+import IrisGridUtils from './IrisGridUtils';
 import AggregationOperation from './sidebar/aggregations/AggregationOperation';
 import { type UITotalsTableConfig } from './CommonTypes';
 
@@ -82,6 +83,45 @@ describe('hasUniqueSelectionKeys', () => {
     (model.table as DhType.Table & { getAttribute: jest.Mock }).getAttribute =
       jest.fn(() => 'false');
     expect(model.hasUniqueSelectionKeys).toBe(false);
+  });
+});
+
+// ─── isViewportPending ────────────────────────────────────────────────────────
+
+describe('isViewportPending', () => {
+  function makeLoadedModel(
+    size: number,
+    viewportBottom: number,
+    loadedRowCount: number
+  ): IrisGridTableModelTemplate {
+    const columns = irisGridTestUtils.makeColumns(3);
+    const model = makeModel(columns, size);
+    model.viewport = { top: 0, bottom: viewportBottom, columns };
+    model.viewportData = {
+      offset: 0,
+      rows: Array.from({ length: loadedRowCount }, () => ({
+        data: new Map(columns.map(c => [c.index, { value: 'x' }])),
+      })),
+    };
+    return model;
+  }
+
+  it('is pending before any data is loaded', () => {
+    const model = makeModel();
+    expect(model.isViewportPending).toBe(true);
+  });
+
+  it('is not pending when every table row is loaded and the viewport extends past the end of the table', () => {
+    expect(makeLoadedModel(13, 40, 13).isViewportPending).toBe(false);
+  });
+
+  it('is pending when rows that exist in the table have not loaded yet', () => {
+    expect(makeLoadedModel(13, 40, 5).isViewportPending).toBe(true);
+    expect(makeLoadedModel(1000, 40, 20).isViewportPending).toBe(true);
+  });
+
+  it('is not pending when the loaded rows cover the viewport of a large table', () => {
+    expect(makeLoadedModel(1000, 40, 41).isViewportPending).toBe(false);
   });
 });
 
@@ -471,5 +511,29 @@ describe('copyTotalsData', () => {
     expect(model.valueForCell(0, 0)).toBeUndefined();
     expect(model.valueForCell(1, 0)).toBeUndefined();
     expect(model.textForCell(0, 0)).toBe('');
+  });
+});
+
+describe('handleCustomColumnsChanged', () => {
+  it('removes missing columns from column header groups and re-indexes them', () => {
+    const columns = irisGridTestUtils.makeColumns(3, 'name_');
+    const model = makeModel(columns);
+    model.columnHeaderGroups = IrisGridUtils.parseColumnHeaderGroups(model, [
+      { name: 'Group', children: ['name_1', 'name_2'], color: null },
+    ]).groups;
+
+    (model.table as { columns: DhType.Column[] }).columns = [
+      columns[0],
+      columns[2],
+    ];
+    model.handleCustomColumnsChanged();
+
+    expect(
+      model.columnHeaderGroups.map(({ name, children, childIndexes }) => ({
+        name,
+        children,
+        childIndexes,
+      }))
+    ).toEqual([{ name: 'Group', children: ['name_2'], childIndexes: [1] }]);
   });
 });
