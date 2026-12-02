@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Features
+
+- DH-24331: Omit default values from dehydrated layouts and grid state ([#2820](https://github.com/deephaven/web-client-ui/issues/2820)) ([d9bcd84](https://github.com/deephaven/web-client-ui/commit/d9bcd84161dd6a9cae185a0e73854d643bd7b00e))
+
+### Bug Fixes
+
+- DH-24481: Save pending panel state when a dashboard is closed ([#2858](https://github.com/deephaven/web-client-ui/issues/2858)) ([f239e9b](https://github.com/deephaven/web-client-ui/commit/f239e9b18246ef66b5287a9521b47314d7dd11e2)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24607: Fix IrisGridPanel hydration test fails from a leftover debounce timer ([#2866](https://github.com/deephaven/web-client-ui/issues/2866)) ([9154c22](https://github.com/deephaven/web-client-ui/commit/9154c221759f7a53b981c2e2cbe7204dd6d4c7f0))
+- Stop render loop when an Advanced Settings toggle is rebased ([#2852](https://github.com/deephaven/web-client-ui/issues/2852)) ([705afbd](https://github.com/deephaven/web-client-ui/commit/705afbd99a7eb7d5ef9ca28d2a733cc6705d1db9)), closes [#2787](https://github.com/deephaven/web-client-ui/issues/2787), references [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185)
+
 ## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
 
 ### Bug Fixes

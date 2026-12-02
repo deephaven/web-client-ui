@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Features
+
+- DH-24331: Omit default values from dehydrated layouts and grid state ([#2820](https://github.com/deephaven/web-client-ui/issues/2820)) ([d9bcd84](https://github.com/deephaven/web-client-ui/commit/d9bcd84161dd6a9cae185a0e73854d643bd7b00e))
+- DH-24424: Store persisted panel state keys relative to their panel ([#2863](https://github.com/deephaven/web-client-ui/issues/2863)) ([d36a055](https://github.com/deephaven/web-client-ui/commit/d36a0557b9aadda4a64776bcc5658d8abb3f2b99))
+- DH-24605: Share react/jsx-runtime with plugins ([#2865](https://github.com/deephaven/web-client-ui/issues/2865)) ([6d70fed](https://github.com/deephaven/web-client-ui/commit/6d70feddb12a621e1a230b3c448eb66b435f1c3f))
+
+### Bug Fixes
+
+- DH-24481: Save pending panel state when a dashboard is closed ([#2858](https://github.com/deephaven/web-client-ui/issues/2858)) ([f239e9b](https://github.com/deephaven/web-client-ui/commit/f239e9b18246ef66b5287a9521b47314d7dd11e2)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24482: Keep filters on their columns when a custom column is removed ([#2856](https://github.com/deephaven/web-client-ui/issues/2856)) ([1beac18](https://github.com/deephaven/web-client-ui/commit/1beac186190bdfcdf932db69caaf773389be967b)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24488: Remove a deleted custom column from its column header group ([#2857](https://github.com/deephaven/web-client-ui/issues/2857)) ([cc860a7](https://github.com/deephaven/web-client-ui/commit/cc860a7f9c7621def99883cc41b04dfea2f670e4)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24607: Fix IrisGridPanel hydration test fails from a leftover debounce timer ([#2866](https://github.com/deephaven/web-client-ui/issues/2866)) ([9154c22](https://github.com/deephaven/web-client-ui/commit/9154c221759f7a53b981c2e2cbe7204dd6d4c7f0))
+- Stop render loop when an Advanced Settings toggle is rebased ([#2852](https://github.com/deephaven/web-client-ui/issues/2852)) ([705afbd](https://github.com/deephaven/web-client-ui/commit/705afbd99a7eb7d5ef9ca28d2a733cc6705d1db9)), closes [#2787](https://github.com/deephaven/web-client-ui/issues/2787), references [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185)
+- Stop the "Waiting for viewport..." bar sticking on tables shorter than the viewport ([#2810](https://github.com/deephaven/web-client-ui/issues/2810)) ([5fb701d](https://github.com/deephaven/web-client-ui/commit/5fb701dfc6689d381a8a08327ee2d818ed62708e)), closes [#2792](https://github.com/deephaven/web-client-ui/issues/2792)
+
 ## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
 
 ### Bug Fixes
