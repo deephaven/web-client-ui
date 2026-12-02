@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import Log from '@deephaven/log';
 import { TestUtils } from '@deephaven/test-utils';
 import {
   type PersistentState,
@@ -741,6 +742,27 @@ describe('usePersistentState default key root', () => {
         expect.objectContaining({ state: 'default-child' }),
       ],
     ]);
+  });
+
+  it('logs and keeps relative keys it has no key root for', () => {
+    const errorSpy = jest.spyOn(Log.module('PersistentStateContext'), 'error');
+    const mockOnChange = jest.fn();
+    const relativeEntry: [string, PersistentState] = [
+      './other::test-other',
+      { type: 'test-other', version: 1, state: 'saved-other' },
+    ];
+    renderProvider({
+      panelId: null,
+      initialState: [relativeEntry],
+      onChange: mockOnChange,
+    });
+
+    expect(errorSpy).toHaveBeenCalled();
+    expect(screen.getByText('default-child')).toBeInTheDocument();
+    expect(mockOnChange).toHaveBeenLastCalledWith(
+      expect.arrayContaining([relativeEntry])
+    );
+    errorSpy.mockRestore();
   });
 });
 

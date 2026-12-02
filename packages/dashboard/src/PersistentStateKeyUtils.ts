@@ -54,13 +54,17 @@ export function isRelativeKey(key: PersistentStateKey): boolean {
  * @param key The key to expand
  * @param keyRoot The dhId the key is relative to
  * @returns The full key, or the key unchanged if it isn't relative
+ * @throws If the key is relative and there is no key root to expand it with
  */
 export function expandKey(
   key: PersistentStateKey,
   keyRoot: string | undefined
 ): PersistentStateKey {
-  if (keyRoot != null && keyRoot !== '' && isRelativeKey(key)) {
-    return `${keyRoot}${key.slice(RELATIVE_KEY_ROOT.length)}`;
+  if (!isRelativeKey(key)) {
+    return key;
   }
-  return key;
+  if (keyRoot == null || keyRoot === '') {
+    throw new Error(`Cannot expand relative key ${key} without a key root`);
+  }
+  return `${keyRoot}${key.slice(RELATIVE_KEY_ROOT.length)}`;
 }

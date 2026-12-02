@@ -96,8 +96,15 @@ describe('expandKey', () => {
   it.each([
     ['undefined', undefined],
     ['empty', ''],
-  ])('leaves relative keys unchanged when the key root is %s', (_, keyRoot) => {
-    expect(expandKey('./ui.table::type', keyRoot)).toBe('./ui.table::type');
+  ])('throws for a relative key when the key root is %s', (_, keyRoot) => {
+    expect(() => expandKey('./ui.table::type', keyRoot)).toThrow();
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['empty', ''],
+  ])('leaves full keys unchanged when the key root is %s', (_, keyRoot) => {
+    expect(expandKey('/ui.panel::type', keyRoot)).toBe('/ui.panel::type');
   });
 
   it.each([

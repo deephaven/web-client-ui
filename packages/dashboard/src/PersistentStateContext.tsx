@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import Log from '@deephaven/log';
 import {
   expandKey,
   makeRelativeKey,
@@ -13,6 +14,8 @@ import {
   TYPE_SEPARATOR,
 } from './PersistentStateKeyUtils';
 import { usePanelId } from './usePanelId';
+
+const log = Log.module('PersistentStateContext');
 
 export type PersistentStateContextType = {
   /**
@@ -106,6 +109,25 @@ function getPersistableEntries(
 }
 
 /**
+ * Expands a saved key, logging instead of throwing if it can't be expanded,
+ * so one bad entry doesn't break the panel.
+ * @param key The saved key
+ * @param keyRoot The dhId the key is relative to
+ * @returns The full key, or the key unchanged if it can't be expanded. It's then saved unchanged too.
+ */
+function expandKeyOrKeep(
+  key: PersistentStateKey,
+  keyRoot: string | undefined
+): PersistentStateKey {
+  try {
+    return expandKey(key, keyRoot);
+  } catch (e) {
+    log.error('Unable to expand persisted state key', e);
+    return key;
+  }
+}
+
+/**
  * Tracks all calls to the usePersistentState hook below this provider.
  * Keeps track of the state based on dhId and state type, and calls onChange when the state changes.
  * Limit to one state per (dhId, type) pair.
@@ -137,7 +159,7 @@ export function PersistentStateProvider(
       // and it adds its full key after the relative one it couldn't read, so the later one is newer.
       return new Map<string, PersistentState>(
         (initialState as [string, PersistentState][]).map(([key, state]) => [
-          expandKey(key, keyRoot),
+          expandKeyOrKeep(key, keyRoot),
           state,
         ])
       );
