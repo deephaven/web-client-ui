@@ -1065,6 +1065,31 @@ describe('setAdvancedFilter', () => {
     expect(component.state.advancedFilters.get(0)?.filter).toBe(filter0);
     expect(component.state.advancedFilters.get(1)?.filter).toBe(filter1);
   });
+
+  it('clears a filter set earlier in the same batch', () => {
+    const component = makeComponent();
+    const { advancedFilters } = component.state;
+
+    act(() => {
+      component.setAdvancedFilter(0, makeFilter(), options);
+      component.setAdvancedFilter(0, null, options);
+    });
+
+    expect(component.state.advancedFilters.size).toBe(0);
+    expect(component.state.advancedFilters).not.toBe(advancedFilters);
+  });
+
+  it('applies the last of several filters on the same column in one batch', () => {
+    const component = makeComponent();
+    const newOptions = { ...options, invertSelection: false };
+
+    act(() => {
+      component.setAdvancedFilter(0, makeFilter(), options);
+      component.setAdvancedFilter(0, makeFilter(), newOptions);
+    });
+
+    expect(component.state.advancedFilters.get(0)?.options).toBe(newOptions);
+  });
 });
 
 describe('updateQuickFilters', () => {

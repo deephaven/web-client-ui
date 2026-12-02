@@ -1161,6 +1161,9 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
 
   loadingTimer?: ReturnType<typeof setTimeout>;
 
+  // Advanced filters from setAdvancedFilter calls not yet committed to state
+  pendingAdvancedFilters?: ReadonlyAdvancedFilterMap;
+
   tableSaver: TableSaver | null;
 
   crossColumnRef: React.RefObject<CrossColumnSearch>;
@@ -1912,40 +1915,44 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     log.debug('Setting advanced filter', modelIndex, filter);
 
     // The creator rebuilds the filter on every debounce/submit/done, so skip
-    // updates that wouldn't change it to avoid re-applying the same filter
-    const { advancedFilters: currentAdvancedFilters } = this.state;
-    const existingFilter = currentAdvancedFilters.get(modelIndex);
-    if (
-      filter == null
-        ? existingFilter == null
-        : existingFilter != null && deepEqual(existingFilter.options, options)
-    ) {
+    // updates that wouldn't change it to avoid re-applying the same filter.
+    // Compare against the latest pending map so calls batched in the same
+    // tick (e.g. set then clear) compose instead of being dropped.
+    const { advancedFilters } = this.state;
+    const baseAdvancedFilters = this.pendingAdvancedFilters ?? advancedFilters;
+    const newAdvancedFilters = IrisGridUtils.setAdvancedFilterInMap(
+      baseAdvancedFilters,
+      modelIndex,
+      filter,
+      options
+    );
+    if (newAdvancedFilters === baseAdvancedFilters) {
       log.debug2('Ignoring unchanged advanced filter', modelIndex);
       return;
     }
 
     this.startLoading('Filtering...', { resetRanges: true });
 
-    // React may replay this updater with the same input when a lower priority
-    // update is pending. Memoize on the input map so replays return the same
-    // reference and the filter is not re-applied to the model.
-    const buildAdvancedFilters = memoize(
-      (
-        advancedFilters: ReadonlyAdvancedFilterMap
-      ): ReadonlyAdvancedFilterMap => {
-        const newAdvancedFilters = new Map(advancedFilters);
-        if (filter == null) {
-          newAdvancedFilters.delete(modelIndex);
-        } else {
-          newAdvancedFilters.set(modelIndex, { filter, options });
-        }
-        return newAdvancedFilters;
-      },
-      { max: 1 }
+    this.pendingAdvancedFilters = newAdvancedFilters;
+    this.setState(
+      state =>
+        // React may replay the updater with the same input when a lower
+        // priority update is pending. Reuse the result for that input so the
+        // map reference is stable and the filter is not re-applied.
+        state.advancedFilters === baseAdvancedFilters
+          ? { advancedFilters: newAdvancedFilters }
+          : {
+              advancedFilters: IrisGridUtils.setAdvancedFilterInMap(
+                state.advancedFilters,
+                modelIndex,
+                filter,
+                options
+              ),
+            },
+      () => {
+        this.pendingAdvancedFilters = undefined;
+      }
     );
-    this.setState(({ advancedFilters }) => ({
-      advancedFilters: buildAdvancedFilters(advancedFilters),
-    }));
   }
 
   /**

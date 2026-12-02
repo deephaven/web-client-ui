@@ -8,6 +8,7 @@ import {
   type MoveOperation,
   type VisibleIndex,
 } from '@deephaven/grid';
+import deepEqual from 'fast-deep-equal';
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import {
   DateUtils,
@@ -670,6 +671,39 @@ class IrisGridUtils {
     }
 
     return filters;
+  }
+
+  /**
+   * Set or clear the advanced filter for a column.
+   * @param advancedFilters The current advanced filters
+   * @param modelIndex The model index of the column
+   * @param filter The filter to set, or null to clear the column's filter
+   * @param options The options the filter was built from
+   * @returns A new map with the change applied, or `advancedFilters` itself
+   * if the column's filter already matches
+   */
+  static setAdvancedFilterInMap(
+    advancedFilters: ReadonlyAdvancedFilterMap,
+    modelIndex: ModelIndex,
+    filter: DhType.FilterCondition | null,
+    options: AdvancedFilterOptions
+  ): ReadonlyAdvancedFilterMap {
+    const existingFilter = advancedFilters.get(modelIndex);
+    const isUnchanged =
+      filter == null
+        ? existingFilter == null
+        : existingFilter != null && deepEqual(existingFilter.options, options);
+    if (isUnchanged) {
+      return advancedFilters;
+    }
+
+    const newAdvancedFilters = new Map(advancedFilters);
+    if (filter == null) {
+      newAdvancedFilters.delete(modelIndex);
+    } else {
+      newAdvancedFilters.set(modelIndex, { filter, options });
+    }
+    return newAdvancedFilters;
   }
 
   /**
