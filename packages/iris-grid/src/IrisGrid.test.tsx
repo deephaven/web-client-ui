@@ -1066,17 +1066,18 @@ describe('setAdvancedFilter', () => {
     expect(component.state.advancedFilters.get(1)?.filter).toBe(filter1);
   });
 
-  it('clears a filter set earlier in the same batch', () => {
+  it('applies a filter batched after clearAllFilters on the same column', () => {
     const component = makeComponent();
-    const { advancedFilters } = component.state;
+    act(() => component.setAdvancedFilter(0, makeFilter(), options));
+    const filter = makeFilter();
 
+    // A plugin resetting and re-applying filters in one event handler
     act(() => {
-      component.setAdvancedFilter(0, makeFilter(), options);
-      component.setAdvancedFilter(0, null, options);
+      component.clearAllFilters();
+      component.setAdvancedFilter(0, filter, options);
     });
 
-    expect(component.state.advancedFilters.size).toBe(0);
-    expect(component.state.advancedFilters).not.toBe(advancedFilters);
+    expect(component.state.advancedFilters.get(0)?.filter).toBe(filter);
   });
 
   it('applies the last of several filters on the same column in one batch', () => {
