@@ -32,9 +32,17 @@ const PACKAGE_STYLES = [
   'node_modules/@adobe/react-spectrum/dist/**/*.css',
 ];
 const PROJECT_IGNORE = ['**/node_modules/**', '**/dist/**', '**/build/**'];
+// Test data can contain deliberately invalid property names
+const SCRIPT_IGNORE = [
+  ...PROJECT_IGNORE,
+  '**/*.{test,spec}.*',
+  '**/__tests__/**',
+  '**/__mocks__/**',
+];
 
 // `'--name': value` in a style object, or `setProperty('--name', value)`
-const SCRIPT_PATTERN = /['"](--[\w-]+)['"]\s*:|setProperty\(\s*['"](--[\w-]+)/g;
+const SCRIPT_PATTERN =
+  /['"](--[\w-]+)['"]\s*:|setProperty\(\s*['"](--[\w-]+)['"]\s*,/g;
 
 // Long enough to share the definitions across the files of one lint run,
 // short enough that watch mode and editors see changes to other files
@@ -101,7 +109,14 @@ function addDefinitions(root, definitions, includeReads = false) {
 
 function addStylesheets(files, definitions, includeReads = false) {
   files.forEach(file => {
-    const root = postcss.parse(fs.readFileSync(file, 'utf8'), { from: file });
+    let root;
+    try {
+      root = postcss.parse(fs.readFileSync(file, 'utf8'), { from: file });
+    } catch {
+      // A stylesheet that doesn't parse, e.g. one stylelint ignores, defines
+      // nothing. If it's linted, stylelint reports the syntax error itself.
+      return;
+    }
     addDefinitions(root, definitions, includeReads);
   });
 }
@@ -113,9 +128,11 @@ function getDefinitions(importFrom) {
     return cached.definitions;
   }
   const definitions = new Set();
-  const ignore = PROJECT_IGNORE;
-  addStylesheets(fg.sync(PROJECT_STYLES, { ignore }), definitions);
-  fg.sync(PROJECT_SCRIPTS, { ignore }).forEach(file => {
+  addStylesheets(
+    fg.sync(PROJECT_STYLES, { ignore: PROJECT_IGNORE }),
+    definitions
+  );
+  fg.sync(PROJECT_SCRIPTS, { ignore: SCRIPT_IGNORE }).forEach(file => {
     const source = fs.readFileSync(file, 'utf8');
     Array.from(source.matchAll(SCRIPT_PATTERN), ([, key, property]) =>
       definitions.add(key ?? property)
