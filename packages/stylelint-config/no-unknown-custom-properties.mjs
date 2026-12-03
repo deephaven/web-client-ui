@@ -26,7 +26,7 @@ const messages = ruleMessages(ruleName, {
 // reads override properties such as --spectrum-tag-height without declaring
 // them.
 const PROJECT_STYLES = '**/*.css';
-const PROJECT_SCRIPTS = '**/*.{js,jsx,ts,tsx}';
+const PROJECT_SCRIPTS = '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
 const PACKAGE_STYLES = [
   'node_modules/@deephaven/*/{dist,styles}/**/*.css',
   'node_modules/@adobe/react-spectrum/dist/**/*.css',
@@ -74,7 +74,9 @@ function getVarNames(value) {
   const names = [];
   valueParser(value).walk(node => {
     if (node.type === 'function' && node.value.toLowerCase() === 'var') {
-      const [name] = node.nodes;
+      const name = node.nodes.find(
+        child => child.type !== 'comment' && child.type !== 'space'
+      );
       if (name?.type === 'word' && name.value.startsWith('--')) {
         names.push(name);
       }
@@ -148,7 +150,9 @@ const rule = (primary, secondaryOptions) => (root, result) => {
     return;
   }
 
-  const { importFrom = [], ignore = [] } = secondaryOptions ?? {};
+  // Stylelint accepts a single string as well as an array
+  const importFrom = [secondaryOptions?.importFrom ?? []].flat();
+  const ignore = [secondaryOptions?.ignore ?? []].flat();
   const definitions = getDefinitions(importFrom);
   const ignorePatterns = ignore.map(pattern => new RegExp(pattern));
   const fileDefinitions = new Set();
@@ -156,7 +160,9 @@ const rule = (primary, secondaryOptions) => (root, result) => {
 
   root.walkDecls(decl => {
     const valueIndex = decl.prop.length + (decl.raws.between ?? ':').length;
-    getVarNames(decl.value).forEach(({ value: property, sourceIndex }) => {
+    // decl.value has comments removed, so positions come from the raw value
+    const value = decl.raws.value?.raw ?? decl.value;
+    getVarNames(value).forEach(({ value: property, sourceIndex }) => {
       if (
         !definitions.has(property) &&
         !fileDefinitions.has(property) &&
