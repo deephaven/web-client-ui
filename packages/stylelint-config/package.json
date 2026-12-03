@@ -10,6 +10,8 @@
   "license": "Apache-2.0",
   "main": "index.js",
   "dependencies": {
+    "postcss": "^8.5.0",
+    "postcss-value-parser": "^4.2.0",
     "stylelint-config-standard": "^40.0.0"
   },
   "peerDependencies": {
