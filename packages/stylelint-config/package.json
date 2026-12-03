@@ -9,9 +9,19 @@
   },
   "license": "Apache-2.0",
   "main": "index.js",
+  "scripts": {
+    "test:node": "node --test \"node-tests/**/*.test.mjs\""
+  },
   "dependencies": {
+    "fast-glob": "^3.3.3",
+    "postcss": "^8.5.0",
+    "postcss-value-parser": "^4.2.0",
     "stylelint-config-standard": "^40.0.0"
   },
+  "files": [
+    "index.js",
+    "no-unknown-custom-properties.mjs"
+  ],
   "peerDependencies": {
     "stylelint": "^17.0.0"
   },
