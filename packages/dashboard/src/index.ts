@@ -28,4 +28,7 @@ export * from './useDashboardId';
 export * from './useDhId';
 export * from './usePanelId';
 export * from './usePersistentState';
+export * from './usePersistentStateFilter';
+export * from './useUnclaimedEntryFilter';
+export * from './UnclaimedEntryFilter';
 export * from './PersistentStateContext';
