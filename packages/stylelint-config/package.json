@@ -10,6 +10,7 @@
   "license": "Apache-2.0",
   "main": "index.js",
   "dependencies": {
+    "fast-glob": "^3.3.3",
     "postcss": "^8.5.0",
     "postcss-value-parser": "^4.2.0",
     "stylelint-config-standard": "^40.0.0"

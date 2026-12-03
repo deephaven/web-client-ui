@@ -4,6 +4,7 @@
 // skips.
 import fs from 'node:fs';
 import path from 'node:path';
+import fg from 'fast-glob';
 import postcss from 'postcss';
 import valueParser from 'postcss-value-parser';
 import stylelint from 'stylelint';
@@ -30,7 +31,7 @@ const PACKAGE_STYLES = [
   'node_modules/@deephaven/*/{dist,styles}/**/*.css',
   'node_modules/@adobe/react-spectrum/dist/**/*.css',
 ];
-const PROJECT_EXCLUDE = new Set(['node_modules', 'dist', 'build']);
+const PROJECT_IGNORE = ['**/node_modules/**', '**/dist/**', '**/build/**'];
 
 // `'--name': value` in a style object, or `setProperty('--name', value)`
 const SCRIPT_PATTERN = /['"](--[\w-]+)['"]\s*:|setProperty\(\s*['"](--[\w-]+)/g;
@@ -40,19 +41,28 @@ const SCRIPT_PATTERN = /['"](--[\w-]+)['"]\s*:|setProperty\(\s*['"](--[\w-]+)/g;
 const CACHE_TTL_MS = 5000;
 const definitionCache = new Map();
 
-function isProjectExcluded(file) {
-  const name = path.basename(file);
-  return PROJECT_EXCLUDE.has(name) || name.startsWith('.');
-}
-
-// Workspace packages are symlinked into node_modules. Their source is
-// already a project file, and their dist may be stale.
-function isWorkspacePackage(file) {
-  const [, scope, name] = file.split(path.sep);
-  return (
-    name != null &&
-    fs.lstatSync(path.join('node_modules', scope, name)).isSymbolicLink()
-  );
+/**
+ * Removes files of workspace packages, which resolve outside node_modules.
+ * Their source is already a project file, and their dist may be stale.
+ * Installed packages stay, including symlinked ones (e.g. pnpm).
+ * @param {string[]} files Paths starting with node_modules/<scope>/<name>/
+ * @returns {string[]} The files of installed packages
+ */
+function withoutWorkspacePackages(files) {
+  const isInstalled = new Map();
+  return files.filter(file => {
+    const packageDir = file.split('/').slice(0, 3).join('/');
+    if (!isInstalled.has(packageDir)) {
+      isInstalled.set(
+        packageDir,
+        path
+          .relative(process.cwd(), fs.realpathSync(packageDir))
+          .split(path.sep)
+          .includes('node_modules')
+      );
+    }
+    return isInstalled.get(packageDir);
+  });
 }
 
 /**
@@ -101,20 +111,20 @@ function getDefinitions(importFrom) {
     return cached.definitions;
   }
   const definitions = new Set();
-  const exclude = isProjectExcluded;
-  addStylesheets(fs.globSync(PROJECT_STYLES, { exclude }), definitions);
-  fs.globSync(PROJECT_SCRIPTS, { exclude }).forEach(file => {
+  const ignore = PROJECT_IGNORE;
+  addStylesheets(fg.sync(PROJECT_STYLES, { ignore }), definitions);
+  fg.sync(PROJECT_SCRIPTS, { ignore }).forEach(file => {
     const source = fs.readFileSync(file, 'utf8');
     Array.from(source.matchAll(SCRIPT_PATTERN), ([, key, property]) =>
       definitions.add(key ?? property)
     );
   });
   addStylesheets(
-    fs.globSync(PACKAGE_STYLES, { exclude: isWorkspacePackage }),
+    withoutWorkspacePackages(fg.sync(PACKAGE_STYLES)),
     definitions,
     true
   );
-  addStylesheets(fs.globSync(importFrom), definitions);
+  addStylesheets(fg.sync(importFrom), definitions);
   definitionCache.set(cacheKey, { time: Date.now(), definitions });
   return definitions;
 }
