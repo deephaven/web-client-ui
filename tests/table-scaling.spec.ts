@@ -4,7 +4,13 @@ import {
   getColumnHeaderNames,
   waitForGrid,
 } from '@deephaven/playwright-grid';
-import { gotoPage, openTable, waitForLoadingDone } from './utils';
+import {
+  expectHighlightedRows,
+  getColumnBackgroundColors,
+  gotoPage,
+  openTable,
+  waitForLoadingDone,
+} from './utils';
 
 /**
  * The grid reads pointer positions in screen space and its metrics in layout space.
@@ -172,6 +178,20 @@ SCALES.forEach(scale => {
       await openScaledTable(page, scale);
 
       await expectClickSelectsCell(page, scale, 'y', 5);
+    });
+
+    test('reads the background of the cell asked for', async ({ page }) => {
+      await openScaledTable(page, scale);
+      const grid = page.locator(GRID);
+      await page.mouse.move(0, 0);
+      const baseline = await getColumnBackgroundColors(grid, 'x');
+
+      // Clicking a cell selects its row, which is painted behind every cell in it
+      const { x, y } = await getCellPoint(page, 'x', 5, scale);
+      await page.mouse.click(x, y);
+      await page.mouse.move(0, 0);
+
+      await expectHighlightedRows(grid, 'x', baseline, [5]);
     });
 
     test('clicks still select the cell under the pointer after the panel resizes', async ({

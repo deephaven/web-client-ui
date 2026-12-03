@@ -20,6 +20,13 @@ const ATTRIBUTES = {
 
 const CANVAS_SELECTOR = 'canvas.grid-canvas';
 
+/**
+ * How far into a cell to read its background. Backgrounds are filled from 1px
+ * inside the cell, the selection outline reaches ~2px in, and text starts
+ * after the cell padding.
+ */
+const BACKGROUND_SAMPLE_OFFSET = 3;
+
 /** A column, either by visible index or by its column header text */
 export type ColumnRef = number | string;
 
@@ -423,12 +430,14 @@ export async function getCanvasColor(
       if (context == null) {
         throw new Error('Grid canvas has no 2d context.');
       }
-      // The canvas backing store is scaled by the device pixel ratio
-      const scale =
-        canvasElement.width / canvasElement.getBoundingClientRect().width;
+      // The backing store is scaled by the device pixel ratio. Use the layout
+      // size, as the point is in layout pixels and a CSS transform on the grid
+      // would also scale the bounding client rect
+      const scaleX = canvasElement.width / canvasElement.clientWidth;
+      const scaleY = canvasElement.height / canvasElement.clientHeight;
       const [r, g, b, a] = context.getImageData(
-        Math.floor(point.x * scale),
-        Math.floor(point.y * scale),
+        Math.floor(point.x * scaleX),
+        Math.floor(point.y * scaleY),
         1,
         1
       ).data;
@@ -445,6 +454,8 @@ export async function getCanvasColor(
  * selection outline, so it reflects the row stripe, row hover, selection, and
  * any formatting painted behind the text. Move the mouse off the grid first if
  * the row hover colour should not be included.
+ * The cell's left edge must be in view, as a cell scrolled partly under the
+ * left edge has no padding left on screen and may be sampled on its text.
  * @param grid Locator for the grid canvas or an element containing it
  * @param column Column of the cell, by visible index or header text
  * @param row Visible row index of the cell
@@ -457,9 +468,18 @@ export async function getCellBackgroundColor(
 ): Promise<string> {
   const canvas = await resolveGridCanvas(grid);
   const rect = await getCellRect(canvas, column, row);
-  // Backgrounds are filled from 1px inside the cell, the selection outline
-  // reaches ~2px in, and text starts after the cell padding
-  return getCanvasColor(canvas, rect.x + 3, rect.y + rect.height / 2);
+  // The rect is clipped to what is on screen, so a sliver of a cell would put
+  // the sample point outside of it
+  if (rect.width <= BACKGROUND_SAMPLE_OFFSET * 2) {
+    throw new Error(
+      `Cell (${column}, ${row}) is only ${rect.width}px wide on screen, too narrow to read its background. Scroll it into view first.`
+    );
+  }
+  return getCanvasColor(
+    canvas,
+    rect.x + BACKGROUND_SAMPLE_OFFSET,
+    rect.y + rect.height / 2
+  );
 }
 
 /**
