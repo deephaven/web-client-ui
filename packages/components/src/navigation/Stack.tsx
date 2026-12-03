@@ -5,7 +5,7 @@ import React, {
   useLayoutEffect,
   useRef,
 } from 'react';
-import './Stack.scss';
+import './Stack.css';
 import { SlideTransition } from '../transitions';
 
 export type StackProps = {
