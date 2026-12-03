@@ -93,11 +93,14 @@ async function showSnapshot(canvas: Locator): Promise<Locator> {
   }
 
   const snapshot = canvas.locator(`[${ATTRIBUTES.snapshot}]`);
-  if ((await snapshot.count()) === 0) {
-    // The button is canvas fallback content, so it is never painted and cannot be clicked
-    await describeButton.dispatchEvent('click');
-    await expect.poll(async () => snapshot.count()).toBeGreaterThan(0);
-  }
+  // Check and click in one step, so concurrent helpers cannot toggle it back off.
+  // The button is canvas fallback content, so it is never painted and cannot be clicked for real
+  await describeButton.evaluate(button => {
+    if (button.getAttribute('aria-pressed') !== 'true') {
+      (button as HTMLButtonElement).click();
+    }
+  });
+  await expect.poll(async () => snapshot.count()).toBeGreaterThan(0);
 
   return snapshot;
 }
@@ -375,6 +378,91 @@ export async function getVisibleRows(grid: Locator): Promise<number[]> {
 }
 
 /**
+ * Get the text of every cell in a column currently in the viewport, top to bottom.
+ * Returns an empty array when the column is not in the viewport, so it can be
+ * polled while data loads.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @param column Column to read, by visible index or header text
+ * @returns The cell texts, in visible order
+ */
+export async function getColumnCellTexts(
+  grid: Locator,
+  column: ColumnRef
+): Promise<string[]> {
+  const canvas = await resolveGridCanvas(grid);
+  const snapshot = await showSnapshot(canvas);
+  const columnIndex = await resolveColumn(snapshot, column);
+  if (columnIndex == null) {
+    return [];
+  }
+  return snapshot
+    .locator(`tbody [${ATTRIBUTES.row}][${ATTRIBUTES.column}="${columnIndex}"]`)
+    .evaluateAll(elements =>
+      elements.map(element => element.textContent ?? '')
+    );
+}
+
+/**
+ * Get the colour painted at a point on the grid canvas, e.g. to check a hover
+ * or selection highlight that the accessibility snapshot does not describe.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @param x Distance from the left of the canvas, in CSS pixels
+ * @param y Distance from the top of the canvas, in CSS pixels
+ * @returns The colour as `#rrggbb`, or `#rrggbbaa` if it is not opaque
+ */
+export async function getCanvasColor(
+  grid: Locator,
+  x: number,
+  y: number
+): Promise<string> {
+  const canvas = await resolveGridCanvas(grid);
+  return canvas.evaluate(
+    (element, point) => {
+      const canvasElement = element as HTMLCanvasElement;
+      const context = canvasElement.getContext('2d');
+      if (context == null) {
+        throw new Error('Grid canvas has no 2d context.');
+      }
+      // The canvas backing store is scaled by the device pixel ratio
+      const scale =
+        canvasElement.width / canvasElement.getBoundingClientRect().width;
+      const [r, g, b, a] = context.getImageData(
+        Math.floor(point.x * scale),
+        Math.floor(point.y * scale),
+        1,
+        1
+      ).data;
+      const toHex = (value: number) => value.toString(16).padStart(2, '0');
+      return `#${toHex(r)}${toHex(g)}${toHex(b)}${a === 255 ? '' : toHex(a)}`;
+    },
+    { x, y }
+  );
+}
+
+/**
+ * Get the background colour painted in a cell, read from the canvas pixels.
+ * Samples a point inside the cell's left padding, clear of the text and the
+ * selection outline, so it reflects the row stripe, row hover, selection, and
+ * any formatting painted behind the text. Move the mouse off the grid first if
+ * the row hover colour should not be included.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @param column Column of the cell, by visible index or header text
+ * @param row Visible row index of the cell
+ * @returns The colour as `#rrggbb`, or `#rrggbbaa` if it is not opaque
+ */
+export async function getCellBackgroundColor(
+  grid: Locator,
+  column: ColumnRef,
+  row: number
+): Promise<string> {
+  const canvas = await resolveGridCanvas(grid);
+  const rect = await getCellRect(canvas, column, row);
+  // Backgrounds are filled from 1px inside the cell, the selection outline
+  // reaches ~2px in, and text starts after the cell padding
+  return getCanvasColor(canvas, rect.x + 3, rect.y + rect.height / 2);
+}
+
+/**
  * Get the text rendered in a cell.
  * Returns null when the grid has not rendered or the cell is not in the
  * viewport, so it can be polled while data loads.
@@ -514,6 +602,33 @@ export async function expectCellText(
       message: `Expected cell (${column}, ${row}) to be "${expected}"`,
     })
     .toBe(expected);
+}
+
+/**
+ * Assert the text of the first cells in a column, retrying until they match or time out.
+ * Only the first `expected.length` visible cells are compared, so the assertion
+ * does not depend on how many rows fit in the viewport.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @param column Column to read, by visible index or header text
+ * @param expected The expected cell texts, starting at the top of the viewport
+ */
+export async function expectColumnCellTexts(
+  grid: Locator,
+  column: ColumnRef,
+  expected: string[]
+): Promise<void> {
+  const canvas = await resolveGridCanvas(grid);
+  await expect
+    .poll(
+      async () =>
+        (await getColumnCellTexts(canvas, column)).slice(0, expected.length),
+      {
+        message: `Expected column "${column}" to start with ${JSON.stringify(
+          expected
+        )}`,
+      }
+    )
+    .toEqual(expected);
 }
 
 /**
