@@ -675,12 +675,14 @@ class IrisGridUtils {
 
   /**
    * Set or clear the advanced filter for a column.
+   * The options identify the filter: setting a filter whose options equal the
+   * applied entry's options is a no-op, regardless of the condition passed.
    * @param advancedFilters The current advanced filters
    * @param modelIndex The model index of the column
    * @param filter The filter to set, or null to clear the column's filter
    * @param options The options the filter was built from
    * @returns A new map with the change applied, or `advancedFilters` itself
-   * if the column's filter already matches
+   * if the change is a no-op
    */
   static setAdvancedFilterInMap(
     advancedFilters: ReadonlyAdvancedFilterMap,
@@ -689,10 +691,13 @@ class IrisGridUtils {
     options: AdvancedFilterOptions
   ): ReadonlyAdvancedFilterMap {
     const existingFilter = advancedFilters.get(modelIndex);
+    // A hydrated entry can have a null condition if it failed to build, so
+    // equal options are only a no-op when a condition is already applied
     const isUnchanged =
       filter == null
         ? existingFilter == null
-        : existingFilter != null && deepEqual(existingFilter.options, options);
+        : existingFilter?.filter != null &&
+          deepEqual(existingFilter.options, options);
     if (isUnchanged) {
       return advancedFilters;
     }

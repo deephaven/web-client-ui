@@ -1066,6 +1066,34 @@ describe('setAdvancedFilter', () => {
     expect(component.state.advancedFilters.get(1)?.filter).toBe(filter1);
   });
 
+  it('applies two batched filters to the model once when a lower priority update is pending', () => {
+    const table = irisGridTestUtils.makeTable();
+    const applyFilter = jest.spyOn(table, 'applyFilter');
+    const component = makeComponent(irisGridTestUtils.makeModel(table));
+    act(() => {
+      component.setState({ hoverAdvancedFilter: 0 });
+    });
+    const callsBefore = applyFilter.mock.calls.length;
+    const filter0 = makeFilter();
+    const filter1 = irisGridTestUtils
+      .makeColumn()
+      .filter()
+      .eq(dh.FilterValue.ofString('b'));
+
+    act(() => {
+      React.startTransition(() => {
+        component.setState({ hoverAdvancedFilter: null });
+      });
+      component.setAdvancedFilter(0, filter0, options);
+      component.setAdvancedFilter(1, filter1, options);
+    });
+
+    expect(component.state.hoverAdvancedFilter).toBeNull();
+    expect(component.state.advancedFilters.get(0)?.filter).toBe(filter0);
+    expect(component.state.advancedFilters.get(1)?.filter).toBe(filter1);
+    expect(applyFilter.mock.calls.length - callsBefore).toBe(1);
+  });
+
   it('applies a filter batched after clearAllFilters on the same column', () => {
     const component = makeComponent();
     act(() => component.setAdvancedFilter(0, makeFilter(), options));

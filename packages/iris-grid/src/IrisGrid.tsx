@@ -1904,6 +1904,13 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     this.setState({ advancedFilters });
   }
 
+  /**
+   * Set or clear the advanced filter on a column. The options identify the
+   * filter: a call whose options equal the applied entry's options is a no-op.
+   * @param modelIndex The model index of the column
+   * @param filter The filter built from the options, or null to clear
+   * @param options The options the filter was built from
+   */
   setAdvancedFilter(
     modelIndex: ModelIndex,
     filter: DhType.FilterCondition | null,
@@ -1915,33 +1922,31 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     // start loading (which also resets selection and scroll) when the change
     // is visible against the committed state.
     const { advancedFilters } = this.state;
-    const newAdvancedFilters = IrisGridUtils.setAdvancedFilterInMap(
-      advancedFilters,
-      modelIndex,
-      filter,
-      options
+    // Memoized on the input map: React may replay the updater with the same
+    // input when a lower priority update is pending, and a stable result
+    // keeps the filter from being re-applied to the model. Inputs arrive in
+    // order (committed map, then the output of any writer batched earlier in
+    // the tick) and replays re-visit the latest, so one entry is enough.
+    const applyAdvancedFilter = memoize(
+      (current: ReadonlyAdvancedFilterMap) =>
+        IrisGridUtils.setAdvancedFilterInMap(
+          current,
+          modelIndex,
+          filter,
+          options
+        ),
+      { max: 1 }
     );
-    if (newAdvancedFilters !== advancedFilters) {
+    if (applyAdvancedFilter(advancedFilters) !== advancedFilters) {
       this.startLoading('Filtering...', { resetRanges: true });
     }
 
     // Always apply through the updater so the change composes with other
     // filter writers batched in the same tick (e.g. clearAllFilters followed
-    // by re-applying the same filter). The updater returns the input map for
-    // no-ops, so nothing is re-applied to the model. React may replay the
-    // updater with the same input when a lower priority update is pending;
-    // reuse the result computed for the committed map to keep its reference
-    // stable.
+    // by re-applying the same filter). The result is the input map for
+    // no-ops, so nothing is re-applied to the model.
     this.setState(state => ({
-      advancedFilters:
-        state.advancedFilters === advancedFilters
-          ? newAdvancedFilters
-          : IrisGridUtils.setAdvancedFilterInMap(
-              state.advancedFilters,
-              modelIndex,
-              filter,
-              options
-            ),
+      advancedFilters: applyAdvancedFilter(state.advancedFilters),
     }));
   }
 
