@@ -36,6 +36,9 @@ export type IrisGridMetricCalculatorOptions = GridMetricCalculatorOptions & {
 };
 
 export class IrisGridMetricCalculator extends GridMetricCalculator {
+  /** Width of the anchor element for the advanced filter menu in the filter bar cell */
+  static ADVANCED_FILTER_MENU_ANCHOR_WIDTH = 20;
+
   // Column widths by name to keep track of columns going in and out of viewport.
   private userColumnWidthsByName: Map<ColumnName, number>;
 
@@ -563,6 +566,74 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
     return {
       x: x + width - 25, // Right edge of filter box (24px button + 1px for border)
       y: y + 2, // 2px top margin for the button
+    };
+  }
+
+  /**
+   * Get the column indexes that can have an advanced filter button and menu rendered.
+   * Plugins can override to include special columns (e.g., negative indices)
+   * that are not part of the visible columns.
+   * @param state The current IrisGridMetricState
+   * @param metrics The grid metrics
+   * @returns The column indexes to render advanced filter UI for
+   */
+  // eslint-disable-next-line class-methods-use-this
+  getAdvancedFilterColumns(
+    state: IrisGridMetricState,
+    metrics: GridMetrics
+  ): readonly VisibleIndex[] {
+    return metrics.visibleColumns;
+  }
+
+  /**
+   * Get the coordinates of the element the advanced filter menu is anchored to.
+   * Anchored to the right edge of the filter bar cell when the filter bar is shown,
+   * otherwise to the column header.
+   * @param index The visible index of the column
+   * @param state The current IrisGridMetricState
+   * @param metrics The grid metrics
+   * @returns Coordinates for the menu anchor, or null if the menu should not be rendered
+   */
+  // eslint-disable-next-line class-methods-use-this
+  getAdvancedFilterMenuCoordinates(
+    index: VisibleIndex,
+    state: IrisGridMetricState,
+    metrics: GridMetrics
+  ): { x: number; y: number; width: number; height: number } | null {
+    // Only handle standard columns (>= 0) in the base implementation
+    // Plugins can override to handle special columns (e.g., negative indices)
+    if (index < 0) {
+      return null;
+    }
+
+    const { isFilterBarShown, theme } = state;
+    const { gridX, allColumnXs, allColumnWidths, columnHeaderHeight } = metrics;
+
+    const columnX = allColumnXs.get(index);
+    const columnWidth = allColumnWidths.get(index);
+
+    if (columnX == null || columnWidth == null || columnWidth <= 0) {
+      return null;
+    }
+
+    if (isFilterBarShown) {
+      return {
+        x:
+          gridX +
+          columnX +
+          columnWidth -
+          IrisGridMetricCalculator.ADVANCED_FILTER_MENU_ANCHOR_WIDTH,
+        y: columnHeaderHeight,
+        width: IrisGridMetricCalculator.ADVANCED_FILTER_MENU_ANCHOR_WIDTH,
+        height: theme.filterBarHeight,
+      };
+    }
+
+    return {
+      x: gridX + columnX,
+      y: 0,
+      width: columnWidth,
+      height: columnHeaderHeight,
     };
   }
 }
