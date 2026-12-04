@@ -16,6 +16,7 @@ import TreeExample from './grid-examples/TreeExample';
 import AsyncExample from './grid-examples/AsyncExample';
 import DataBarExample from './grid-examples/DataBarExample';
 import PluginErrorExample from './grid-examples/PluginErrorExample';
+import ReadOnlyExample from './grid-examples/ReadOnlyExample';
 import SampleSection from './SampleSection';
 import { SAMPLE_SECTION_E2E_IGNORE } from './constants';
 
@@ -85,6 +86,14 @@ function Grids(): ReactElement {
         <h2 className="ui-title">Iris Grid Spacious</h2>
         <SampleSection name="grids-iris-spacious" component={Flex} height={500}>
           <IrisGrid model={irisGridSpaciousModel} density="spacious" />
+        </SampleSection>
+        <h2 className="ui-title">Iris Grid Read-Only Sorts and Filters</h2>
+        <SampleSection
+          name="grids-iris-read-only"
+          component={Flex}
+          height={500}
+        >
+          <ReadOnlyExample />
         </SampleSection>
         {/* e2e-only: exercises PluginTableOptionsErrorBoundary. Hidden from
             the section-count snapshot test via SAMPLE_SECTION_E2E_IGNORE. */}

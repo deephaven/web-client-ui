@@ -42,6 +42,8 @@ class MockIrisGridTreeModel
 
   protected editedData: string[][];
 
+  protected currentSort: readonly DhType.Sort[] = EMPTY_ARRAY;
+
   constructor(dh: typeof DhType, model = new MockTreeGridModel()) {
     super(dh);
 
@@ -201,12 +203,12 @@ class MockIrisGridTreeModel
     // Ignore for mock
   }
 
-  get sort(): never[] {
-    return [];
+  get sort(): readonly DhType.Sort[] {
+    return this.currentSort;
   }
 
-  set sort(sort: never[]) {
-    // Ignore for mock
+  set sort(sort: readonly DhType.Sort[]) {
+    this.currentSort = sort;
   }
 
   get filter(): never[] {
