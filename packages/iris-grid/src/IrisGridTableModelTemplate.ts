@@ -412,6 +412,8 @@ class IrisGridTableModelTemplate<
     this.dispatchEvent(
       new EventShimCustomEvent(IrisGridModel.EVENT.REQUEST_FAILED, event)
     );
+    // The failed operation closed the subscription; resume unless a listener started another operation
+    this.applyViewport();
   }
 
   handleRequestSucceeded(): void {

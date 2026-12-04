@@ -229,6 +229,23 @@ describe('IrisGridTableModel custom columns', () => {
     });
   });
 
+  it('resumes the viewport subscription when the custom columns request fails', () => {
+    const a = makeColumn('A', 'double', 0);
+    const { model, table } = makeListeningModel([a]);
+    model.setViewport(0, 5, [a]);
+    jest.runOnlyPendingTimers();
+    (table.setViewport as jest.Mock).mockClear();
+
+    model.customColumns = ['C=A*2'];
+    jest.runOnlyPendingTimers();
+    expect(table.setViewport).not.toHaveBeenCalled();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (table as any).fireEvent(dh.Table.EVENT_REQUEST_FAILED);
+    jest.runOnlyPendingTimers();
+    expect(table.setViewport).toHaveBeenCalledTimes(1);
+  });
+
   it('remaps viewport data to the new column indices when custom columns change', () => {
     const a = makeColumn('A', 'double', 0);
     const b = makeColumn('B', 'java.lang.String', 1);
