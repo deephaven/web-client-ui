@@ -5,11 +5,14 @@ import Log from '@deephaven/log';
 import { TestUtils } from '@deephaven/test-utils';
 import {
   type PersistentState,
+  type PersistentStateFilter,
   PersistentStateProvider,
 } from './PersistentStateContext';
 import usePersistentState, {
   type PersistentStateMigration,
 } from './usePersistentState';
+import usePersistentStateFilter from './usePersistentStateFilter';
+import UnclaimedEntryFilter from './UnclaimedEntryFilter';
 import { FiberProvider } from './useFiber';
 import { PanelIdContext } from './usePanelId';
 
@@ -763,6 +766,255 @@ describe('usePersistentState default key root', () => {
       expect.arrayContaining([relativeEntry])
     );
     errorSpy.mockRestore();
+  });
+});
+
+describe('usePersistentState filters', () => {
+  function saved(label: string): [string, PersistentState] {
+    return [
+      `test-panel::test-${label}`,
+      { type: `test-${label}`, version: 1, state: `saved-${label}` },
+    ];
+  }
+
+  function Filter({ filter }: { filter: PersistentStateFilter }) {
+    usePersistentStateFilter(filter);
+    return null;
+  }
+
+  function renderWithFilter({
+    initialState,
+    onChange,
+    filter = <UnclaimedEntryFilter ready />,
+    children = <BasicTestComponent label="foo" />,
+  }: {
+    initialState: [string, PersistentState][];
+    onChange: (state: [string, PersistentState][]) => void;
+    filter?: React.ReactNode;
+    children?: React.ReactNode;
+  }) {
+    return render(
+      <>
+        {filter}
+        {children}
+      </>,
+      { wrapper: createWrapper({ initialState, onChange }) }
+    );
+  }
+
+  async function save() {
+    await userEvent.click(screen.getByRole('button', { name: 'Update foo' }));
+  }
+
+  /** Gets the keys from the last onChange call */
+  function lastWrittenKeys(onChange: jest.Mock): string[] {
+    return (onChange.mock.calls.at(-1)[0] as [string, unknown][]).map(
+      ([key]) => key
+    );
+  }
+
+  it('writes unclaimed entries without a filter', async () => {
+    const mockOnChange = jest.fn();
+    render(<BasicTestComponent label="foo" />, {
+      wrapper: createWrapper({
+        initialState: [saved('old')],
+        onChange: mockOnChange,
+      }),
+    });
+    await save();
+
+    expect(lastWrittenKeys(mockOnChange)).toEqual([
+      '.::test-old',
+      '.::test-foo',
+    ]);
+  });
+
+  it('writes unclaimed entries while not ready', async () => {
+    const mockOnChange = jest.fn();
+    renderWithFilter({
+      initialState: [saved('old')],
+      onChange: mockOnChange,
+      filter: <UnclaimedEntryFilter ready={false} />,
+    });
+    await save();
+
+    expect(lastWrittenKeys(mockOnChange)).toEqual([
+      '.::test-old',
+      '.::test-foo',
+    ]);
+  });
+
+  it('leaves out unclaimed entries while ready', async () => {
+    const mockOnChange = jest.fn();
+    renderWithFilter({
+      initialState: [saved('old'), saved('foo')],
+      onChange: mockOnChange,
+    });
+    expect(screen.getByText('saved-foo')).toBeInTheDocument();
+    await save();
+
+    expect(mockOnChange).toHaveBeenLastCalledWith([
+      ['.::test-foo', expect.objectContaining({ state: 'updated-foo' })],
+    ]);
+  });
+
+  it('restores a left out entry to a component that mounts later in the session', async () => {
+    const mockOnChange = jest.fn();
+    const { rerender } = renderWithFilter({
+      initialState: [saved('bar')],
+      onChange: mockOnChange,
+    });
+    await save();
+    expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
+
+    rerender(
+      <>
+        <UnclaimedEntryFilter ready />
+        <BasicTestComponent label="foo" />
+        <BasicTestComponent label="bar" />
+      </>
+    );
+    expect(screen.getByText('saved-bar')).toBeInTheDocument();
+    expect(lastWrittenKeys(mockOnChange)).toEqual([
+      '.::test-bar',
+      '.::test-foo',
+    ]);
+  });
+
+  it('keeps a claimed deleteOnUnmount false entry after it unmounts', async () => {
+    const mockOnChange = jest.fn();
+    const { rerender } = renderWithFilter({
+      initialState: [saved('bar')],
+      onChange: mockOnChange,
+      children: (
+        <>
+          <BasicTestComponent label="foo" />
+          <BasicTestComponent label="bar" deleteOnUnmount={false} />
+        </>
+      ),
+    });
+
+    rerender(
+      <>
+        <UnclaimedEntryFilter ready />
+        <BasicTestComponent label="foo" />
+      </>
+    );
+    await save();
+
+    expect(lastWrittenKeys(mockOnChange)).toEqual([
+      '.::test-bar',
+      '.::test-foo',
+    ]);
+  });
+
+  it('applies every filter', async () => {
+    const mockOnChange = jest.fn();
+    const isBar: PersistentStateFilter = (key, value) =>
+      value.type === 'test-bar';
+    const isBaz: PersistentStateFilter = key => key.endsWith('::test-baz');
+    render(
+      <>
+        <Filter filter={isBar} />
+        <Filter filter={isBaz} />
+        <BasicTestComponent label="foo" />
+        <BasicTestComponent label="bar" />
+        <BasicTestComponent label="baz" />
+      </>,
+      { wrapper: createWrapper({ onChange: mockOnChange }) }
+    );
+    await save();
+
+    expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
+  });
+
+  it('passes the full key, the entry, and whether it is claimed', () => {
+    const filter = jest.fn<boolean, Parameters<PersistentStateFilter>>(
+      () => false
+    );
+    renderWithFilter({
+      initialState: [saved('old')],
+      onChange: jest.fn(),
+      filter: <Filter filter={filter} />,
+    });
+
+    expect(filter).toHaveBeenCalledWith(
+      'test-panel::test-old',
+      saved('old')[1],
+      false
+    );
+    expect(filter).toHaveBeenCalledWith(
+      'test-panel::test-foo',
+      expect.objectContaining({ state: 'default-foo' }),
+      true
+    );
+  });
+
+  it('writes when a filter is added', () => {
+    const mockOnChange = jest.fn();
+    const { rerender } = renderWithFilter({
+      initialState: [saved('old')],
+      onChange: mockOnChange,
+      filter: <UnclaimedEntryFilter ready={false} />,
+    });
+    mockOnChange.mockClear();
+
+    rerender(
+      <>
+        <UnclaimedEntryFilter ready />
+        <BasicTestComponent label="foo" />
+      </>
+    );
+
+    expect(mockOnChange).toHaveBeenCalledTimes(1);
+    expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
+  });
+
+  it('keeps filtering when another registration of the same filter is removed', async () => {
+    const mockOnChange = jest.fn();
+    function Content({ showFirst }: { showFirst: boolean }) {
+      return (
+        <>
+          {showFirst && <UnclaimedEntryFilter ready />}
+          <UnclaimedEntryFilter ready />
+          <BasicTestComponent label="foo" />
+        </>
+      );
+    }
+    const { rerender } = render(<Content showFirst />, {
+      wrapper: createWrapper({
+        initialState: [saved('old')],
+        onChange: mockOnChange,
+      }),
+    });
+
+    rerender(<Content showFirst={false} />);
+    await save();
+
+    expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
+  });
+
+  it('does not write legacy state before its content loads', () => {
+    const mockOnChange = jest.fn();
+    // Legacy state is only moved into the provider when components request it
+    render(<UnclaimedEntryFilter ready={false} />, {
+      wrapper: function Wrapper({ children }: { children: React.ReactNode }) {
+        return (
+          <FiberProvider>
+            <PanelIdContext.Provider value="test-panel">
+              <PersistentStateProvider
+                initialState={[saved('foo')[1]]}
+                onChange={mockOnChange}
+              >
+                {children}
+              </PersistentStateProvider>
+            </PanelIdContext.Provider>
+          </FiberProvider>
+        );
+      },
+    });
+
+    expect(mockOnChange).not.toHaveBeenCalled();
   });
 });
 
