@@ -1,5 +1,12 @@
-import { test, expect, Page } from '@playwright/test';
-import { expectContextMenus, gotoPage, openTable } from './utils';
+import { test, expect, type Page } from '@playwright/test';
+import { expectColumnCellTexts } from '@deephaven/playwright-grid';
+import {
+  expectContextMenus,
+  expectGridRowCount,
+  getGrid,
+  gotoPage,
+  openTable,
+} from './utils';
 
 const rowHeight = 19;
 const columnHeight = 30;
@@ -19,7 +26,7 @@ async function getGridLocation(page: Page) {
   return gridLocation;
 }
 
-async function filterAndScreenshot(
+async function filterAndExpect(
   page: Page,
   gridLocation: {
     x: number;
@@ -28,7 +35,7 @@ async function filterAndScreenshot(
     height: number;
   },
   filterType: string,
-  screenshotName: string
+  expected: string[]
 ) {
   await test.step('Select first 3 rows', async () => {
     const x = gridLocation.x + 5;
@@ -50,9 +57,9 @@ async function filterAndScreenshot(
     await expectContextMenus(page, 2);
     await page.getByRole('button', { name: filterType, exact: true }).click();
     await waitForLoadingDone(page, '.iris-grid-loading-status-bar');
-    await expect(page.locator('.iris-grid-column')).toHaveScreenshot(
-      screenshotName
-    );
+    const grid = getGrid(page);
+    await expectGridRowCount(grid, expected.length);
+    await expectColumnCellTexts(grid, 'MultiselectTestData', expected);
   });
 
   await test.step('Reset filter', async () => {
@@ -95,7 +102,7 @@ function runSpecialSelectFilter(
 
 function runMultiSelectFilter(
   columnType: 'datetime' | 'char' | 'number' | 'string',
-  filters: { filter: string; name: string }[]
+  filters: { filter: string; name: string; expected: string[] }[]
 ) {
   test(`multiselect ${columnType} filters`, async ({ page }) => {
     await gotoPage(page, '');
@@ -120,11 +127,11 @@ function runMultiSelectFilter(
     /* eslint-disable no-await-in-loop */
     for (let i = 0; i < filters.length; i += 1) {
       await test.step(`Filter ${filters[i].name}`, async () => {
-        await filterAndScreenshot(
+        await filterAndExpect(
           page,
           gridLocation,
           filters[i].filter,
-          `${columnType}-${i + 1}-${filters[i].name}.png`
+          filters[i].expected
         );
       });
     }
@@ -137,30 +144,102 @@ runSpecialSelectFilter('null', ['is null', 'is not null']);
 runSpecialSelectFilter('empty', ['is empty string', 'is not empty string']);
 runSpecialSelectFilter('bool', ['true', 'false', 'is null', 'is not null']);
 
-// the other types
+// the other types, filtered by the values in the first 3 rows
+// Null values are shown as an empty cell, except in string columns
 runMultiSelectFilter('string', [
-  { name: 'is', filter: 'text is exactly' },
-  { name: 'not-is', filter: 'text is not exactly' },
-  { name: 'contains', filter: 'text contains' },
-  { name: 'not-contains', filter: 'text does not contain' },
-  { name: 'starts', filter: 'text starts with' },
-  { name: 'ends', filter: 'text ends with' },
+  // A, ABA, null
+  { name: 'is', filter: 'text is exactly', expected: ['A', 'ABA'] },
+  {
+    name: 'not-is',
+    filter: 'text is not exactly',
+    expected: [
+      'null',
+      'ABABA',
+      'AA',
+      'ABAA',
+      'AABA',
+      'a',
+      'aba',
+      'ababa',
+      'aa',
+      'abaa',
+      'aaba',
+    ],
+  },
+  {
+    name: 'contains',
+    filter: 'text contains',
+    expected: ['A', 'ABA', 'ABABA', 'AA', 'ABAA', 'AABA'],
+  },
+  {
+    name: 'not-contains',
+    filter: 'text does not contain',
+    expected: ['null', 'a', 'aba', 'ababa', 'aa', 'abaa', 'aaba'],
+  },
+  {
+    name: 'starts',
+    filter: 'text starts with',
+    expected: ['A', 'ABA', 'ABABA', 'AA', 'ABAA', 'AABA'],
+  },
+  {
+    name: 'ends',
+    filter: 'text ends with',
+    expected: ['A', 'ABA', 'ABABA', 'AA', 'ABAA', 'AABA'],
+  },
 ]);
 runMultiSelectFilter('number', [
-  { name: 'equal', filter: 'is equal to' },
-  { name: 'not-equal', filter: 'is not equal to' },
-  { name: 'greater', filter: 'greater than' },
-  { name: 'greater-eq', filter: 'greater than or equal to' },
-  { name: 'less', filter: 'less than' },
-  { name: 'less-eq', filter: 'less than or equal to' },
+  // 1, 2, null
+  { name: 'equal', filter: 'is equal to', expected: ['1.0000', '2.0000'] },
+  {
+    name: 'not-equal',
+    filter: 'is not equal to',
+    expected: ['', '3.0000', '4.0000', '0.0000', '-1.1000', '1.1000'],
+  },
+  { name: 'greater', filter: 'greater than', expected: ['3.0000', '4.0000'] },
+  {
+    name: 'greater-eq',
+    filter: 'greater than or equal to',
+    expected: ['2.0000', '3.0000', '4.0000'],
+  },
+  { name: 'less', filter: 'less than', expected: ['', '0.0000', '-1.1000'] },
+  {
+    name: 'less-eq',
+    filter: 'less than or equal to',
+    expected: ['1.0000', '', '0.0000', '-1.1000'],
+  },
 ]);
 runMultiSelectFilter('datetime', [
-  { name: 'is', filter: 'date is' },
-  { name: 'not-is', filter: 'date is not' },
-  { name: 'before', filter: 'date is before' },
-  { name: 'before-eq', filter: 'date is before or equal' },
-  { name: 'after', filter: 'date is after' },
-  { name: 'after-eq', filter: 'date is after or equal' },
+  // 2021-06-02, 2021-06-03, null
+  {
+    name: 'is',
+    filter: 'date is',
+    expected: ['2021-06-02T08:00:02.000', '2021-06-03T08:00:03.000'],
+  },
+  {
+    name: 'not-is',
+    filter: 'date is not',
+    expected: ['', '2021-06-04T08:00:04.000', '2021-06-01T08:00:01.000'],
+  },
+  {
+    name: 'before',
+    filter: 'date is before',
+    expected: ['', '2021-06-01T08:00:01.000'],
+  },
+  {
+    name: 'before-eq',
+    filter: 'date is before or equal',
+    expected: ['2021-06-02T08:00:02.000', '', '2021-06-01T08:00:01.000'],
+  },
+  {
+    name: 'after',
+    filter: 'date is after',
+    expected: ['2021-06-04T08:00:04.000'],
+  },
+  {
+    name: 'after-eq',
+    filter: 'date is after or equal',
+    expected: ['2021-06-03T08:00:03.000', '2021-06-04T08:00:04.000'],
+  },
 ]);
 
 // misc tests
