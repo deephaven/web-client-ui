@@ -232,10 +232,12 @@ export function PersistentStateProvider(
    */
   const addFilter = useCallback(
     (filter: PersistentStateFilter) => {
-      filters.current = [...filters.current, filter];
+      // Its own identity, so removing it doesn't remove another registration of the same filter
+      const registration: PersistentStateFilter = (...args) => filter(...args);
+      filters.current = [...filters.current, registration];
       emitChange();
       return () => {
-        filters.current = filters.current.filter(f => f !== filter);
+        filters.current = filters.current.filter(f => f !== registration);
       };
     },
     [emitChange]

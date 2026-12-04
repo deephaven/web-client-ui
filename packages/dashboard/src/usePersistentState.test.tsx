@@ -970,6 +970,30 @@ describe('usePersistentState filters', () => {
     expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
   });
 
+  it('keeps filtering when another registration of the same filter is removed', async () => {
+    const mockOnChange = jest.fn();
+    function Content({ showFirst }: { showFirst: boolean }) {
+      return (
+        <>
+          {showFirst && <UnclaimedEntryFilter ready />}
+          <UnclaimedEntryFilter ready />
+          <BasicTestComponent label="foo" />
+        </>
+      );
+    }
+    const { rerender } = render(<Content showFirst />, {
+      wrapper: createWrapper({
+        initialState: [saved('old')],
+        onChange: mockOnChange,
+      }),
+    });
+
+    rerender(<Content showFirst={false} />);
+    await save();
+
+    expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
+  });
+
   it('does not write legacy state before its content loads', () => {
     const mockOnChange = jest.fn();
     // Legacy state is only moved into the provider when components request it
