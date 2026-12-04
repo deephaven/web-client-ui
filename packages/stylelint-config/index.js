@@ -1,6 +1,10 @@
+const path = require('path');
+
 module.exports = {
   extends: ['stylelint-config-standard'],
+  plugins: [path.join(__dirname, 'no-unknown-custom-properties.mjs')],
   rules: {
+    'deephaven/no-unknown-custom-properties': true,
     'selector-pseudo-class-no-unknown': [
       true,
       {
