@@ -6,13 +6,19 @@ import {
 
 /**
  * Adds a filter to the closest PersistentStateProvider, leaving the entries it matches out of the written state.
- * Adding or replacing the filter writes the state if the filter changes it.
- * @param filter The filter. Memoize it, since a new filter re-checks the written state.
+ * Adding or replacing the filter writes the state.
+ * @param filter The filter, or undefined to add none, e.g. while the content it depends on is loading.
+ *               Memoize it, since a new filter writes the state.
  */
-export function usePersistentStateFilter(filter: PersistentStateFilter): void {
+export function usePersistentStateFilter(
+  filter: PersistentStateFilter | undefined
+): void {
   const context = useContext(PersistentStateContext);
 
-  useEffect(() => context?.addFilter(filter), [context, filter]);
+  useEffect(
+    () => (filter == null ? undefined : context?.addFilter(filter)),
+    [context, filter]
+  );
 }
 
 export default usePersistentStateFilter;

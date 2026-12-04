@@ -969,6 +969,29 @@ describe('usePersistentState filters', () => {
     expect(mockOnChange).toHaveBeenCalledTimes(1);
     expect(lastWrittenKeys(mockOnChange)).toEqual(['.::test-foo']);
   });
+
+  it('does not write legacy state before its content loads', () => {
+    const mockOnChange = jest.fn();
+    // Legacy state is only moved into the provider when components request it
+    render(<UnclaimedEntryFilter ready={false} />, {
+      wrapper: function Wrapper({ children }: { children: React.ReactNode }) {
+        return (
+          <FiberProvider>
+            <PanelIdContext.Provider value="test-panel">
+              <PersistentStateProvider
+                initialState={[saved('foo')[1]]}
+                onChange={mockOnChange}
+              >
+                {children}
+              </PersistentStateProvider>
+            </PanelIdContext.Provider>
+          </FiberProvider>
+        );
+      },
+    });
+
+    expect(mockOnChange).not.toHaveBeenCalled();
+  });
 });
 
 describe('usePersistentState migrations', () => {
