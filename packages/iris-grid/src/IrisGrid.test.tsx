@@ -836,6 +836,67 @@ describe('Advanced Filter', () => {
   );
 });
 
+describe('setAdvancedFilter', () => {
+  it('applies the filter to the model once when a lower priority update is pending', () => {
+    const table = irisGridTestUtils.makeTable();
+    const applyFilter = jest.spyOn(table, 'applyFilter');
+    const component = makeComponent(irisGridTestUtils.makeModel(table));
+    act(() => {
+      component.setState({ hoverAdvancedFilter: 0 });
+    });
+    const callsBefore = applyFilter.mock.calls.length;
+    const filter = irisGridTestUtils
+      .makeColumn()
+      .filter()
+      .eq(dh.FilterValue.ofString('a'));
+
+    act(() => {
+      // Like the advanced filter button's mouseleave firing right before the
+      // click on Done: React renders the filter update first and re-runs
+      // any state updaters when it later applies the skipped update
+      React.startTransition(() => {
+        component.setState({ hoverAdvancedFilter: null });
+      });
+      component.setAdvancedFilter(0, filter, {
+        filterItems: [{ selectedType: 'eq', value: 'a' }],
+        filterOperators: [],
+        invertSelection: true,
+        selectedValues: [],
+      });
+    });
+
+    // Confirms the deferred update was flushed, so the updater replay happened
+    expect(component.state.hoverAdvancedFilter).toBeNull();
+    expect(applyFilter.mock.calls.length - callsBefore).toBe(1);
+  });
+
+  it('keeps both filters when called for two columns in the same batch', () => {
+    const component = makeComponent();
+    const options = {
+      filterItems: [{ selectedType: 'eq', value: 'a' }],
+      filterOperators: [],
+      invertSelection: true,
+      selectedValues: [],
+    };
+    const filter0 = irisGridTestUtils
+      .makeColumn()
+      .filter()
+      .eq(dh.FilterValue.ofString('a'));
+    const filter1 = irisGridTestUtils
+      .makeColumn()
+      .filter()
+      .eq(dh.FilterValue.ofString('b'));
+
+    act(() => {
+      component.setAdvancedFilter(0, filter0, options);
+      component.setAdvancedFilter(1, filter1, options);
+    });
+
+    expect(component.state.advancedFilters.get(0)?.filter).toBe(filter0);
+    expect(component.state.advancedFilters.get(1)?.filter).toBe(filter1);
+  });
+});
+
 describe('updateQuickFilters', () => {
   it('stores the map reference directly (no cloning) when called with a map', () => {
     const component = makeComponent();
@@ -1020,6 +1081,131 @@ describe('controlled sorts and quick filters', () => {
 
     expect(onQuickFiltersChange).toHaveBeenCalledWith(quickFilters);
     expect(component.updateQuickFilters).toHaveBeenCalledWith(quickFilters);
+  });
+});
+
+describe('removing custom columns', () => {
+  /**
+   * Renders a grid on a table with custom columns and filters, then removes
+   * the custom column named `A` and reports the table's new columns
+   */
+  function removeCustomColumnA({
+    columnNames,
+    customColumns,
+    newColumnNames,
+    quickFilterColumn,
+    advancedFilterColumn,
+    frozenColumnsBeforeChange,
+  }: {
+    columnNames: string[];
+    customColumns: string[];
+    newColumnNames: string[];
+    quickFilterColumn: string;
+    advancedFilterColumn: string;
+    /** Columns to freeze before the table reports its new columns */
+    frozenColumnsBeforeChange?: string[];
+  }) {
+    const columns = columnNames.map((name, index) =>
+      irisGridTestUtils.makeColumn(name, undefined, index)
+    );
+    const table = irisGridTestUtils.makeTable({ columns });
+    const model = irisGridTestUtils.makeModel(table);
+    const quickFilter = { text: 'quick', filter: null };
+    const advancedFilter = { filter: null, options: {} };
+    const onQuickFiltersChange = jest.fn();
+    const component = makeComponent(model, undefined, {
+      customColumns,
+      onQuickFiltersChange,
+      quickFilters: new Map([
+        [columnNames.indexOf(quickFilterColumn), quickFilter],
+      ]),
+      advancedFilters: new Map([
+        [columnNames.indexOf(advancedFilterColumn), advancedFilter],
+      ]),
+    });
+    expect(component.state.isReady).toBe(true);
+    expect(model.customColumns).toEqual(customColumns);
+
+    act(() => {
+      component.handleUpdateCustomColumns(
+        customColumns.filter(formula => !formula.startsWith('A='))
+      );
+    });
+    // Removing an unfiltered column leaves the number of filters unchanged
+    expect(onQuickFiltersChange).not.toHaveBeenCalled();
+    expect(component.state.customColumns).not.toEqual(customColumns);
+
+    if (frozenColumnsBeforeChange != null) {
+      // Reports a columns change without changing the columns
+      act(() => {
+        model.updateFrozenColumns(frozenColumnsBeforeChange);
+      });
+      expect(onQuickFiltersChange).not.toHaveBeenCalled();
+    }
+
+    act(() => {
+      table.columns = newColumnNames.map(name =>
+        columns.find(column => column.name === name)
+      );
+      table.fireEvent(dh.Table.EVENT_CUSTOMCOLUMNSCHANGED);
+    });
+
+    return { component, onQuickFiltersChange, quickFilter, advancedFilter };
+  }
+
+  it('moves filters on later columns to their new index', () => {
+    const { component, onQuickFiltersChange, quickFilter, advancedFilter } =
+      removeCustomColumnA({
+        columnNames: ['X', 'A', 'B', 'C'],
+        customColumns: ['A=1', 'B=2', 'C=3'],
+        newColumnNames: ['X', 'B', 'C'],
+        quickFilterColumn: 'B',
+        advancedFilterColumn: 'C',
+      });
+
+    expect(onQuickFiltersChange).toHaveBeenCalledWith(
+      new Map([[1, quickFilter]])
+    );
+    expect(component.state.quickFilters).toEqual(new Map([[1, quickFilter]]));
+    expect(component.state.advancedFilters).toEqual(
+      new Map([[2, advancedFilter]])
+    );
+  });
+
+  it('moves filters when a column is frozen before the new columns arrive', () => {
+    const { component, onQuickFiltersChange, quickFilter, advancedFilter } =
+      removeCustomColumnA({
+        columnNames: ['X', 'A', 'B', 'C'],
+        customColumns: ['A=1', 'B=2', 'C=3'],
+        newColumnNames: ['X', 'B', 'C'],
+        quickFilterColumn: 'B',
+        advancedFilterColumn: 'C',
+        frozenColumnsBeforeChange: ['X'],
+      });
+
+    expect(onQuickFiltersChange).toHaveBeenCalledWith(
+      new Map([[1, quickFilter]])
+    );
+    expect(component.state.advancedFilters).toEqual(
+      new Map([[2, advancedFilter]])
+    );
+  });
+
+  it('keeps filters in place when the column replaced an existing one', () => {
+    const { component, onQuickFiltersChange, quickFilter, advancedFilter } =
+      removeCustomColumnA({
+        columnNames: ['A', 'B', 'C'],
+        customColumns: ['A=1'],
+        newColumnNames: ['A', 'B', 'C'],
+        quickFilterColumn: 'B',
+        advancedFilterColumn: 'C',
+      });
+
+    expect(onQuickFiltersChange).not.toHaveBeenCalled();
+    expect(component.state.quickFilters).toEqual(new Map([[1, quickFilter]]));
+    expect(component.state.advancedFilters).toEqual(
+      new Map([[2, advancedFilter]])
+    );
   });
 });
 
