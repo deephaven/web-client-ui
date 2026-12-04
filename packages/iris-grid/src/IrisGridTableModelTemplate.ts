@@ -1210,12 +1210,21 @@ class IrisGridTableModelTemplate<
   /**
    * Apply an operation to the table. The viewport subscription is deferred until the
    * new table state is running, as columns from the previous state may have different indices.
-   * @param apply Applies the operation to the table
+   * @param apply Applies the operation to the table. Returns false if the table state did not
+   * change, in which case no request is made and the previous pending state is kept.
    */
-  applyOperation(apply: () => void): void {
+  applyOperation(apply: () => boolean): void {
     this.closeSubscription();
+    const wasPending = this.isOperationPending;
     this.isOperationPending = true;
-    apply();
+    let isChanged = false;
+    try {
+      isChanged = apply();
+    } finally {
+      if (!isChanged) {
+        this.isOperationPending = wasPending;
+      }
+    }
     this.applyViewport();
   }
 

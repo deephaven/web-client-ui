@@ -144,7 +144,11 @@ describe('IrisGridTableModel custom columns', () => {
     const table = irisGridTestUtils.makeTable({ columns, size: 10 });
     const subscription = { setViewport: jest.fn(), close: jest.fn() };
     table.setViewport = jest.fn(() => subscription) as never;
-    table.applyCustomColumns = jest.fn() as never;
+    (table as { customColumns: unknown }).customColumns = [];
+    table.applyCustomColumns = jest.fn(cols => {
+      (table as { customColumns: unknown }).customColumns = [...cols];
+      return [...cols];
+    }) as never;
     const model = new IrisGridTableModel(dh, table, new Formatter(dh));
     model.addEventListener(IrisGridTableModel.EVENT.UPDATED, jest.fn());
     return { model, table, subscription };
@@ -179,6 +183,50 @@ describe('IrisGridTableModel custom columns', () => {
     expect(columns).toEqual([newColumns[1], newColumns[0]]);
     expect(columns[0]).toBe(newColumns[1]);
     expect(columns[1]).toBe(newColumns[0]);
+  });
+
+  describe.each([
+    ['customColumns', ['C=A*2'], ['C=A*3']],
+    ['formatColumns', [{ toString: () => 'F' }], [{ toString: () => 'G' }]],
+  ] as const)('equivalent %s', (prop, initial, changed) => {
+    function setup() {
+      const a = makeColumn('A', 'double', 0);
+      const ctx = makeListeningModel([a]);
+      (ctx.model as never as Record<string, unknown>)[prop] = [...initial];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (ctx.table as any).fireEvent(dh.Table.EVENT_REQUEST_SUCCEEDED);
+      ctx.model.setViewport(0, 5, [a]);
+      jest.runOnlyPendingTimers();
+      (ctx.table.setViewport as jest.Mock).mockClear();
+      (ctx.table.applyCustomColumns as jest.Mock).mockClear();
+      return { ...ctx, a };
+    }
+
+    it('keeps the subscription and viewport updates working', () => {
+      const { model, table, a } = setup();
+      model[prop] = [...initial] as never;
+      jest.runOnlyPendingTimers();
+      model.setViewport(0, 6, [a]);
+      jest.runOnlyPendingTimers();
+      expect(table.setViewport).toHaveBeenCalled();
+    });
+
+    it('preserves a genuinely pending request', () => {
+      const { model, table, a } = setup();
+      model[prop] = [...changed] as never;
+      jest.runOnlyPendingTimers();
+      (table.setViewport as jest.Mock).mockClear();
+
+      model[prop] = [...changed] as never;
+      model.setViewport(0, 6, [a]);
+      jest.runOnlyPendingTimers();
+      expect(table.setViewport).not.toHaveBeenCalled();
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (table as any).fireEvent(dh.Table.EVENT_REQUEST_SUCCEEDED);
+      jest.runOnlyPendingTimers();
+      expect(table.setViewport).toHaveBeenCalled();
+    });
   });
 
   it('remaps viewport data to the new column indices when custom columns change', () => {

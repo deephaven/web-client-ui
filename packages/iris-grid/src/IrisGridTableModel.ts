@@ -175,9 +175,7 @@ class IrisGridTableModel
       return;
     }
     this.customColumnList = customColumns;
-    this.applyOperation(() =>
-      this.table.applyCustomColumns([...customColumns, ...this.formatColumns])
-    );
+    this.applyTableCustomColumns([...customColumns, ...this.formatColumns]);
   }
 
   get formatColumns(): DhType.CustomColumn[] {
@@ -201,9 +199,25 @@ class IrisGridTableModel
       return;
     }
     this.formatColumnList = formatColumns;
-    this.applyOperation(() =>
-      this.table.applyCustomColumns([...this.customColumns, ...formatColumns])
-    );
+    this.applyTableCustomColumns([...this.customColumns, ...formatColumns]);
+  }
+
+  /**
+   * Core starts no request when the resulting definitions are unchanged, so
+   * the operation is only left pending if the table's definitions changed.
+   */
+  private applyTableCustomColumns(
+    customColumns: (ColumnName | DhType.CustomColumn)[]
+  ): void {
+    this.applyOperation(() => {
+      const previous = this.table.customColumns.map(String);
+      this.table.applyCustomColumns(customColumns);
+      const next = this.table.customColumns.map(String);
+      return (
+        previous.length !== next.length ||
+        previous.some((column, i) => column !== next[i])
+      );
+    });
   }
 
   updateFrozenColumns(columns: ColumnName[]): void {
