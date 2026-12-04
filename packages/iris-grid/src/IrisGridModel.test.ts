@@ -26,7 +26,11 @@ describe('viewport and subscription tests', () => {
     table.setViewport = jest.fn(() => subscription);
     table.applyFilter = jest.fn(val => val);
     table.applySort = jest.fn(val => val);
-    table.applyCustomColumns = jest.fn(val => val as string[]);
+    (table as { customColumns: unknown }).customColumns = [];
+    table.applyCustomColumns = jest.fn(val => {
+      (table as { customColumns: unknown }).customColumns = [...val];
+      return val as string[];
+    });
     subscription.setViewport = jest.fn();
     subscription.close = jest.fn();
     model = irisGridTestUtils.makeModel(table);
