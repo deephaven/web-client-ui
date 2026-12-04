@@ -4,6 +4,7 @@ import {
   createGridA11ySnapshot,
   formatGridA11yRect,
   GRID_A11Y_ATTRIBUTES,
+  type GridA11ySnapshot,
 } from './GridA11yUtils';
 
 /** Called with the state the grid just drew */
@@ -41,25 +42,21 @@ export function GridA11yFallback({
   registerDrawListener,
 }: GridA11yFallbackProps): JSX.Element {
   const [showSnapshot, setShowSnapshot] = useState(false);
-  const [renderState, setRenderState] = useState<GridRenderState | null>(null);
+  const [snapshot, setSnapshot] = useState<GridA11ySnapshot | null>(null);
 
   // Only follow the grid while the snapshot is shown, so a grid nobody is
   // inspecting does no extra work per draw
   useEffect(() => {
     if (!showSnapshot) {
-      setRenderState(null);
+      setSnapshot(null);
       return undefined;
     }
-    return registerDrawListener(setRenderState);
+    // Describe the draw while it is current. The model is mutable, so by the
+    // time React renders it may no longer match the metrics that were drawn
+    return registerDrawListener(({ model, metrics, selection }) => {
+      setSnapshot(createGridA11ySnapshot(model, metrics, selection));
+    });
   }, [registerDrawListener, showSnapshot]);
-
-  const snapshot = useMemo(() => {
-    if (renderState == null) {
-      return null;
-    }
-    const { model, metrics, selection } = renderState;
-    return createGridA11ySnapshot(model, metrics, selection);
-  }, [renderState]);
 
   // Group cells span whole snapshot columns, so look up where each column sits
   // in the header row to fill the gaps between groups
@@ -76,7 +73,12 @@ export function GridA11yFallback({
         type="button"
         tabIndex={-1}
         aria-pressed={showSnapshot}
-        onClick={() => setShowSnapshot(prevShowSnapshot => !prevShowSnapshot)}
+        onClick={event => {
+          // The button sits inside the canvas, so the click would otherwise
+          // reach the grid's mouse handlers and move focus to the canvas
+          event.stopPropagation();
+          setShowSnapshot(prevShowSnapshot => !prevShowSnapshot);
+        }}
         {...{ [GRID_A11Y_ATTRIBUTES.describe]: '' }}
       >
         {showSnapshot ? 'Hide the grid contents' : 'Describe the grid contents'}

@@ -7,6 +7,12 @@ import {
   webkit,
 } from '@playwright/test';
 import os from 'node:os';
+import {
+  type ColumnRef,
+  getCellBackgroundColor,
+  getGridDescription,
+  getVisibleRows,
+} from '@deephaven/playwright-grid';
 
 export const HIDE_FROM_E2E_TESTS_CLASS = 'hide-from-e2e-tests';
 
@@ -340,6 +346,83 @@ export async function waitForLoadingDone(
       .nth(tableNumber)
       .locator('.iris-grid-loading-status')
   ).toHaveCount(0);
+}
+
+/**
+ * Get the grid of an iris grid panel
+ * @param page
+ * @param index Index of the panel, in DOM order
+ * @returns Locator for the grid
+ */
+export function getGrid(page: Page, index = 0): Locator {
+  return page.locator('.iris-grid-panel .iris-grid').nth(index);
+}
+
+/**
+ * Wait for the grid to report the expected total number of rows
+ * @param grid Locator for the grid
+ * @param rowCount Expected number of rows in the whole table, not just the viewport
+ */
+export async function expectGridRowCount(
+  grid: Locator,
+  rowCount: number
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const description = await getGridDescription(grid);
+      return Number(/^Grid with (\d+) rows?/.exec(description)?.[1]);
+    })
+    .toBe(rowCount);
+}
+
+/**
+ * Get the background colour painted behind each visible cell in a column
+ * @param grid Locator for the grid
+ * @param column Column to read, by visible index or header text
+ * @returns The colours, keyed by visible row index
+ */
+export async function getColumnBackgroundColors(
+  grid: Locator,
+  column: ColumnRef
+): Promise<Map<number, string>> {
+  const rows = await getVisibleRows(grid);
+  const colors = await Promise.all(
+    rows.map(row => getCellBackgroundColor(grid, column, row))
+  );
+  return new Map(rows.map((row, i) => [row, colors[i]]));
+}
+
+/**
+ * Wait for exactly the expected visible rows of a column to be painted
+ * differently from a baseline, e.g. to check which rows are selected or
+ * formatted without depending on the theme colours.
+ * Move the mouse off the grid first so row hover is not picked up.
+ * @param grid Locator for the grid
+ * @param column Column to check, by visible index or header text
+ * @param baseline Colours from `getColumnBackgroundColors` before the change
+ * @param expectedRows Visible row indexes expected to differ from the baseline
+ */
+export async function expectHighlightedRows(
+  grid: Locator,
+  column: ColumnRef,
+  baseline: Map<number, string>,
+  expectedRows: number[]
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const colors = await getColumnBackgroundColors(grid, column);
+        return [...colors]
+          .filter(([row, color]) => color !== baseline.get(row))
+          .map(([row]) => row);
+      },
+      {
+        message: `Expected rows ${JSON.stringify(
+          expectedRows
+        )} of column "${column}" to be highlighted`,
+      }
+    )
+    .toEqual(expectedRows);
 }
 
 /**
