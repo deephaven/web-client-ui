@@ -5129,7 +5129,13 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       isValid = quickFilter.filter != null;
     }
     const isBarFiltered = quickFilters.size !== 0 || advancedFilters.size !== 0;
+    // Only offer the button when there is a menu for it to open
     const showAdvancedFilterButton =
+      metricCalculator.getAdvancedFilterMenuCoordinates(
+        focusedFilterBarColumn,
+        metricState,
+        metrics
+      ) != null &&
       metricCalculator.getAdvancedFilterButtonCoordinates(
         focusedFilterBarColumn,
         metricState,
@@ -5509,24 +5515,8 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
           const columnIndex = advancedFilterColumns[i];
           const modelColumn = this.getModelColumn(columnIndex);
           if (modelColumn != null) {
-            if (isFilterBarShown && model.isFilterable(modelColumn)) {
-              const buttonCoordinates =
-                metricCalculator.getAdvancedFilterButtonCoordinates(
-                  columnIndex,
-                  metricState,
-                  metrics
-                );
-              if (buttonCoordinates != null) {
-                filterBar.push(
-                  this.getAdvancedFilterButton(
-                    columnIndex,
-                    modelColumn,
-                    buttonCoordinates
-                  )
-                );
-              }
-            }
-
+            // The menu anchor decides whether a column has advanced filter
+            // UI at all, so a button is never shown without a menu to open
             const menuCoordinates =
               metricCalculator.getAdvancedFilterMenuCoordinates(
                 columnIndex,
@@ -5541,6 +5531,24 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
               );
               if (menu != null) {
                 advancedFilterMenus.push(menu);
+              }
+
+              if (isFilterBarShown && model.isFilterable(modelColumn)) {
+                const buttonCoordinates =
+                  metricCalculator.getAdvancedFilterButtonCoordinates(
+                    columnIndex,
+                    metricState,
+                    metrics
+                  );
+                if (buttonCoordinates != null) {
+                  filterBar.push(
+                    this.getAdvancedFilterButton(
+                      columnIndex,
+                      modelColumn,
+                      buttonCoordinates
+                    )
+                  );
+                }
               }
             }
           }

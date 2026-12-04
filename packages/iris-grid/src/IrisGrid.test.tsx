@@ -894,6 +894,46 @@ describe('Advanced Filter', () => {
     ).toHaveLength(1);
   });
 
+  it('does not render an advanced filter button for a column without a menu', () => {
+    const model = irisGridTestUtils.makeModel();
+    const getMetricCalculator = (
+      ...args: ConstructorParameters<typeof IrisGridMetricCalculator>
+    ) => {
+      const calculator = new IrisGridMetricCalculator(...args);
+      // Quick filter input exists for the column, but no advanced filter menu
+      jest
+        .spyOn(calculator, 'getAdvancedFilterMenuCoordinates')
+        .mockReturnValue(null);
+      return calculator;
+    };
+
+    const ref = React.createRef<IrisGrid>();
+    const { container } = render(
+      <IrisGrid
+        ref={ref}
+        model={model}
+        settings={DEFAULT_SETTINGS}
+        getMetricCalculator={getMetricCalculator}
+      />
+    );
+
+    act(() => {
+      ref.current?.setState({
+        isFilterBarShown: true,
+        focusedFilterBarColumn: 0,
+        advancedFilters: new Map([[1, {} as never]]),
+      });
+    });
+
+    expect(container.querySelector('.iris-grid-input-field')).not.toBeNull();
+    expect(container.querySelectorAll('.advanced-filter-button')).toHaveLength(
+      0
+    );
+    expect(
+      container.querySelectorAll('.advanced-filter-menu-container')
+    ).toHaveLength(0);
+  });
+
   describe('handleAdvancedFilterSortChange', () => {
     function makeSortComponent(sorts: readonly SortDescriptor[] = []) {
       const model = irisGridTestUtils.makeModel();
