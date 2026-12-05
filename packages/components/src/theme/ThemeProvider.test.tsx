@@ -3,7 +3,11 @@ import { act, render } from '@testing-library/react';
 import { assertNotNull } from '@deephaven/utils';
 import { TestUtils } from '@deephaven/test-utils';
 import { type ThemeContextValue, ThemeProvider } from './ThemeProvider';
-import { DEFAULT_LIGHT_THEME_KEY, type ThemeData } from './ThemeModel';
+import {
+  DEFAULT_DARK_THEME_KEY,
+  DEFAULT_LIGHT_THEME_KEY,
+  type ThemeData,
+} from './ThemeModel';
 import {
   calculatePreloadStyleContent,
   getActiveThemes,
@@ -107,6 +111,47 @@ describe('ThemeProvider', () => {
           preloadStyleContent: calculatePreloadStyleContent({}),
         });
       }
+    }
+  );
+
+  it.each([
+    [DEFAULT_LIGHT_THEME_KEY, 'light'],
+    [DEFAULT_DARK_THEME_KEY, 'dark'],
+    ['themeLightBased', 'light'],
+  ])(
+    'should set color-scheme from the active base theme: %s',
+    (themeKey, expected) => {
+      asMock(getDefaultSelectedThemeKey).mockReturnValue(themeKey);
+      const opposite = expected === 'light' ? 'dark' : 'light';
+      jest.spyOn(window, 'matchMedia').mockImplementation(
+        query =>
+          ({
+            matches: query === `(prefers-color-scheme: ${opposite})`,
+            media: query,
+            addListener: jest.fn(),
+            removeListener: jest.fn(),
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+          }) as unknown as MediaQueryList
+      );
+
+      const { container } = render(
+        <ThemeProvider
+          themes={[
+            {
+              themeKey: 'themeLightBased',
+              baseThemeKey: DEFAULT_LIGHT_THEME_KEY,
+            } as ThemeData,
+          ]}
+        >
+          <MockChild />
+        </ThemeProvider>
+      );
+
+      expect(
+        container.querySelector<HTMLElement>('.spectrum-theme-provider')?.style
+          .colorScheme
+      ).toEqual(expected);
     }
   );
 
