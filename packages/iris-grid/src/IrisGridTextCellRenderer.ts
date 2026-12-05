@@ -3,6 +3,7 @@ import {
   type BoxCoordinates,
   type Coordinate,
   getOrThrow,
+  type GridFont,
   type GridMetrics,
   GridUtils,
   TextCellRenderer,
@@ -20,24 +21,31 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
     column: VisibleIndex,
     row: VisibleIndex
   ): void {
-    const { metrics, model } = state;
-    const { modelColumns, modelRows } = metrics;
-    const modelRow = getOrThrow(modelRows, row);
-    const modelColumn = modelColumns.get(column);
-    if (modelColumn === undefined) {
+    if (state.metrics.modelColumns.get(column) === undefined) {
       return;
     }
-    const value = model.valueForCell(modelColumn, modelRow);
-    if (TableUtils.isTextType(model.columns[modelColumn]?.type)) {
+    super.drawCellContent(context, state, column, row);
+  }
+
+  // Null and empty strings are drawn in italics
+  getCellFont(
+    state: IrisGridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex
+  ): GridFont {
+    const { metrics, model, theme } = state;
+    const { modelColumns, modelRows } = metrics;
+    const modelColumn = modelColumns.get(column);
+    if (
+      modelColumn !== undefined &&
+      TableUtils.isTextType(model.columns[modelColumn]?.type)
+    ) {
+      const value = model.valueForCell(modelColumn, getOrThrow(modelRows, row));
       if (value === null || value === '') {
-        const originalFont = context.font;
-        context.font = `italic ${originalFont}`;
-        super.drawCellContent(context, state, column, row);
-        context.font = originalFont;
-        return;
+        return `italic ${theme.font}`;
       }
     }
-    super.drawCellContent(context, state, column, row);
+    return theme.font;
   }
 
   // This will shrink the size the text may take when the overflow button is rendered

@@ -250,6 +250,76 @@ describe('TextCellRenderer.drawCellContent', () => {
     );
     expect(context.fillStyle).toBe(GridTheme.textColor);
   });
+
+  it('skips cells with only whitespace', () => {
+    const context = makeMockContext();
+    const renderState = makeMockGridRenderState({
+      context,
+      model: new MockGridModel({ editedData: [[' ', ' \t ']] }),
+    });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+    textCellRenderer.drawCellContent(context, renderState, 0, 1);
+
+    expect(context.fillText).not.toHaveBeenCalled();
+    expect(context.measureText).not.toHaveBeenCalled();
+  });
+
+  it('draws whitespace that is replaced with the truncation char', () => {
+    const context = makeMockContext();
+    const model = new MockGridModel({ editedData: [[' '.repeat(20)]] });
+    jest.spyOn(model, 'truncationCharForCell').mockReturnValue('#');
+    const renderState = makeMockGridRenderState({ context, model });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+
+    expect(context.fillText).toHaveBeenCalledWith(
+      expect.stringMatching(/^#+$/),
+      expect.any(Number),
+      expect.any(Number)
+    );
+  });
+
+  it('draws in the font from getCellFont, then restores the theme font', () => {
+    const context = makeMockContext();
+    const fontsWhenDrawn: string[] = [];
+    jest.mocked(context.fillText).mockImplementation(() => {
+      fontsWhenDrawn.push(context.font);
+    });
+    const metrics = makeMockGridMetrics();
+    metrics.fontWidthsLower.set('italic 12px font', 4);
+    metrics.fontWidthsUpper.set('italic 12px font', 12);
+    const renderState = makeMockGridRenderState({ context, metrics });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+    jest
+      .spyOn(textCellRenderer, 'getCellFont')
+      .mockReturnValue('italic 12px font');
+    const getCachedTruncatedString = jest.spyOn(
+      textCellRenderer,
+      'getCachedTruncatedString'
+    );
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+
+    expect(fontsWhenDrawn).toEqual(['italic 12px font']);
+    expect(getCachedTruncatedString).toHaveBeenCalledWith(
+      context,
+      expect.any(String),
+      expect.any(Number),
+      4,
+      12,
+      undefined
+    );
+    expect(context.font).toBe(GridTheme.font);
+  });
 });
 
 describe('binaryTruncateToWidth', () => {

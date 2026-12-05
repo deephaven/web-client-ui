@@ -4,11 +4,31 @@ import CellRenderer from './CellRenderer';
 import { isExpandableGridModel } from './ExpandableGridModel';
 import { type VisibleIndex } from './GridMetrics';
 import { type GridRenderState } from './GridRendererTypes';
+import { type GridFont } from './GridTheme';
 import GridUtils, { type TokenBox, type Token } from './GridUtils';
 import memoizeClear from './memoizeClear';
 import type TokenBoxCellRenderer from './TokenBoxCellRenderer';
 
+const NON_WHITESPACE_REGEX = /\S/;
+
 class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
+  /**
+   * Get the font to draw the text of a cell in.
+   * Override this to draw some cells in a different font, rather than setting `context.font`.
+   * The renderer doesn't read `context.font` for each cell, as that is slow.
+   * @param state The GridRenderState
+   * @param column The visible column
+   * @param row The visible row
+   * @returns The font to draw the cell text in
+   */
+  getCellFont(
+    state: GridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex
+  ): GridFont {
+    return state.theme.font;
+  }
+
   drawCellContent(
     context: CanvasRenderingContext2D,
     state: GridRenderState,
@@ -32,7 +52,12 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     const text = model.textForCell(modelColumn, modelRow);
     const truncationChar = model.truncationCharForCell(modelColumn, modelRow);
 
-    if (text && rowHeight > 0) {
+    // Whitespace draws nothing, unless it's too wide and replaced with the truncation char
+    if (
+      text &&
+      rowHeight > 0 &&
+      (truncationChar != null || NON_WHITESPACE_REGEX.test(text))
+    ) {
       const textAlign = model.textAlignForCell(modelColumn, modelRow) || 'left';
       context.textAlign = textAlign;
 
@@ -46,7 +71,11 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
         y: textY,
       } = GridUtils.getTextRenderMetrics(state, column, row);
 
-      const { font } = context;
+      const font = this.getCellFont(state, column, row);
+      const isThemeFont = font === theme.font;
+      if (!isThemeFont) {
+        context.font = font;
+      }
       const fontWidthLower = fontWidthsLower.get(font);
       const fontWidthUpper = fontWidthsUpper.get(font);
       const truncatedText = this.getCachedTruncatedString(
@@ -107,6 +136,10 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
           }
           context.fillStyle = color;
         }
+      }
+
+      if (!isThemeFont) {
+        context.font = theme.font;
       }
     }
 
