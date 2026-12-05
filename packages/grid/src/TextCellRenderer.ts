@@ -186,9 +186,13 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     // Set the font and baseline and change it back after
     context.save();
     this.configureContext(context, state);
+    const font = this.getCellFont(state, column, row);
+    if (font !== theme.font) {
+      context.font = font;
+    }
 
-    const fontWidthLower = fontWidthsLower.get(context.font);
-    const fontWidthUpper = fontWidthsUpper.get(context.font);
+    const fontWidthLower = fontWidthsLower.get(font);
+    const fontWidthUpper = fontWidthsUpper.get(font);
     const truncationChar = model.truncationCharForCell(modelColumn, modelRow);
     const truncatedText = this.getCachedTruncatedString(
       context,
@@ -218,7 +222,7 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     const cachedTokenBoxes = this.getCachedTokenBoxesForVisibleCell(
       truncatedText,
       tokens,
-      theme.font,
+      font,
       'middle',
       textHeight,
       context

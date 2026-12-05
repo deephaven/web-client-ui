@@ -207,6 +207,39 @@ describe('getTokenBoxesForVisibleCell', () => {
     expect(tokens).toHaveLength(0);
   });
 
+  it('measures tokens in the font from getCellFont', () => {
+    const context = makeMockContext();
+    jest.mocked(context.measureText).mockImplementation(
+      str =>
+        ({
+          width: str.length * (context.font === 'wide' ? 20 : 10),
+        }) as TextMetrics
+    );
+    const state = makeMockGridRenderState({
+      context,
+      metrics: {
+        ...makeMockGridMetrics(),
+        allColumnWidths: new Map([[0, 1000]]),
+      },
+      model: new MockGridModel({ editedData: [['see https://deephaven.io']] }),
+    });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+    const getTokenWidth = () => {
+      const [{ x1, x2 }] = textCellRenderer.getTokenBoxesForVisibleCell(
+        0,
+        0,
+        state
+      );
+      return x2 - x1;
+    };
+
+    expect(getTokenWidth()).toBe(200);
+    jest.spyOn(textCellRenderer, 'getCellFont').mockReturnValue('wide');
+    expect(getTokenWidth()).toBe(400);
+  });
+
   it('should return empty array if context or metrics is null', () => {
     // @ts-expect-error metrics and context usually can't be null
     renderState = makeMockGridRenderState({ metrics: null, context: null });
