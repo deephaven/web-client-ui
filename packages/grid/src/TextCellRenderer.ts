@@ -13,6 +13,12 @@ const NON_WHITESPACE_REGEX = /\S/;
 
 class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
   /**
+   * Longest text to check for being only whitespace before drawing.
+   * Longer text is drawn normally, as truncation only reads the characters that fit.
+   */
+  static MAX_WHITESPACE_CHECK_LENGTH = 256;
+
+  /**
    * Get the font to draw the text of a cell in.
    * Override this to draw some cells in a different font, rather than setting `context.font`.
    * The renderer doesn't read `context.font` for each cell, as that is slow.
@@ -56,7 +62,9 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     if (
       text &&
       rowHeight > 0 &&
-      (truncationChar != null || NON_WHITESPACE_REGEX.test(text))
+      (truncationChar != null ||
+        text.length > TextCellRenderer.MAX_WHITESPACE_CHECK_LENGTH ||
+        NON_WHITESPACE_REGEX.test(text))
     ) {
       const textAlign = model.textAlignForCell(modelColumn, modelRow) || 'left';
       context.textAlign = textAlign;

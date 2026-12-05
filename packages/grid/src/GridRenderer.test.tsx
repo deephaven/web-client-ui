@@ -3,7 +3,7 @@ import type GridModel from './GridModel';
 import GridRenderer from './GridRenderer';
 import MockGridModel from './MockGridModel';
 import GridTheme from './GridTheme';
-import type TextCellRenderer from './TextCellRenderer';
+import TextCellRenderer from './TextCellRenderer';
 import { type LinkToken } from './GridUtils';
 import { type GridRenderState } from './GridRendererTypes';
 import { RangedSelection } from './RangedSelection';
@@ -299,6 +299,25 @@ describe('TextCellRenderer.drawCellContent', () => {
 
     expect(context.fillText).not.toHaveBeenCalled();
     expect(context.measureText).not.toHaveBeenCalled();
+  });
+
+  it("doesn't check long text for whitespace", () => {
+    const context = makeMockContext();
+    const renderState = makeMockGridRenderState({
+      context,
+      model: new MockGridModel({
+        editedData: [
+          [' '.repeat(TextCellRenderer.MAX_WHITESPACE_CHECK_LENGTH + 1)],
+        ],
+      }),
+    });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+
+    expect(context.fillText).toHaveBeenCalled();
   });
 
   it('draws whitespace that is replaced with the truncation char', () => {
