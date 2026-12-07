@@ -3,7 +3,7 @@ import type GridModel from './GridModel';
 import GridRenderer from './GridRenderer';
 import MockGridModel from './MockGridModel';
 import GridTheme from './GridTheme';
-import type TextCellRenderer from './TextCellRenderer';
+import TextCellRenderer from './TextCellRenderer';
 import { type LinkToken } from './GridUtils';
 import { type GridRenderState } from './GridRendererTypes';
 import { RangedSelection } from './RangedSelection';
@@ -207,6 +207,39 @@ describe('getTokenBoxesForVisibleCell', () => {
     expect(tokens).toHaveLength(0);
   });
 
+  it('measures tokens in the font from getCellFont', () => {
+    const context = makeMockContext();
+    jest.mocked(context.measureText).mockImplementation(
+      str =>
+        ({
+          width: str.length * (context.font === 'wide' ? 20 : 10),
+        }) as TextMetrics
+    );
+    const state = makeMockGridRenderState({
+      context,
+      metrics: {
+        ...makeMockGridMetrics(),
+        allColumnWidths: new Map([[0, 1000]]),
+      },
+      model: new MockGridModel({ editedData: [['see https://deephaven.io']] }),
+    });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+    const getTokenWidth = () => {
+      const [{ x1, x2 }] = textCellRenderer.getTokenBoxesForVisibleCell(
+        0,
+        0,
+        state
+      );
+      return x2 - x1;
+    };
+
+    expect(getTokenWidth()).toBe(200);
+    jest.spyOn(textCellRenderer, 'getCellFont').mockReturnValue('wide');
+    expect(getTokenWidth()).toBe(400);
+  });
+
   it('should return empty array if context or metrics is null', () => {
     // @ts-expect-error metrics and context usually can't be null
     renderState = makeMockGridRenderState({ metrics: null, context: null });
@@ -249,6 +282,95 @@ describe('TextCellRenderer.drawCellContent', () => {
       expect.any(Number)
     );
     expect(context.fillStyle).toBe(GridTheme.textColor);
+  });
+
+  it('skips cells with only whitespace', () => {
+    const context = makeMockContext();
+    const renderState = makeMockGridRenderState({
+      context,
+      model: new MockGridModel({ editedData: [[' ', ' \t ']] }),
+    });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+    textCellRenderer.drawCellContent(context, renderState, 0, 1);
+
+    expect(context.fillText).not.toHaveBeenCalled();
+    expect(context.measureText).not.toHaveBeenCalled();
+  });
+
+  it("doesn't check long text for whitespace", () => {
+    const context = makeMockContext();
+    const renderState = makeMockGridRenderState({
+      context,
+      model: new MockGridModel({
+        editedData: [
+          [' '.repeat(TextCellRenderer.MAX_WHITESPACE_CHECK_LENGTH + 1)],
+        ],
+      }),
+    });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+
+    expect(context.fillText).toHaveBeenCalled();
+  });
+
+  it('draws whitespace that is replaced with the truncation char', () => {
+    const context = makeMockContext();
+    const model = new MockGridModel({ editedData: [[' '.repeat(20)]] });
+    jest.spyOn(model, 'truncationCharForCell').mockReturnValue('#');
+    const renderState = makeMockGridRenderState({ context, model });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+
+    expect(context.fillText).toHaveBeenCalledWith(
+      expect.stringMatching(/^#+$/),
+      expect.any(Number),
+      expect.any(Number)
+    );
+  });
+
+  it('draws in the font from getCellFont, then restores the theme font', () => {
+    const context = makeMockContext();
+    const fontsWhenDrawn: string[] = [];
+    jest.mocked(context.fillText).mockImplementation(() => {
+      fontsWhenDrawn.push(context.font);
+    });
+    const metrics = makeMockGridMetrics();
+    metrics.fontWidthsLower.set('italic 12px font', 4);
+    metrics.fontWidthsUpper.set('italic 12px font', 12);
+    const renderState = makeMockGridRenderState({ context, metrics });
+    const textCellRenderer = new GridRenderer().getCellRenderer(
+      'text'
+    ) as TextCellRenderer;
+    jest
+      .spyOn(textCellRenderer, 'getCellFont')
+      .mockReturnValue('italic 12px font');
+    const getCachedTruncatedString = jest.spyOn(
+      textCellRenderer,
+      'getCachedTruncatedString'
+    );
+
+    textCellRenderer.drawCellContent(context, renderState, 0, 0);
+
+    expect(fontsWhenDrawn).toEqual(['italic 12px font']);
+    expect(getCachedTruncatedString).toHaveBeenCalledWith(
+      context,
+      expect.any(String),
+      expect.any(Number),
+      4,
+      12,
+      undefined
+    );
+    expect(context.font).toBe(GridTheme.font);
   });
 });
 
