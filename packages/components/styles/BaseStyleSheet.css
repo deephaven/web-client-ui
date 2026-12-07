@@ -774,6 +774,19 @@ input[type='number']::-webkit-inner-spin-button {
   background: color-mix(in srgb, var(--dh-color-scrollbar) 35%, transparent);
 }
 
+/* Firefox doesn't support ::-webkit-scrollbar. Chromium does support
+scrollbar-color, but setting it disables the ::-webkit-scrollbar styles above. */
+@supports not selector(::-webkit-scrollbar) {
+  :root {
+    scrollbar-color: color-mix(
+        in srgb,
+        var(--dh-color-scrollbar) 18%,
+        transparent
+      )
+      transparent;
+  }
+}
+
 /********** Monaco Overides *********/
 /* Note many monaco style are set inline, making overrides require !important */
 
