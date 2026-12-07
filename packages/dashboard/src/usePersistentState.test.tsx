@@ -11,8 +11,7 @@ import {
 import usePersistentState, {
   type PersistentStateMigration,
 } from './usePersistentState';
-import usePersistentStateFilter from './usePersistentStateFilter';
-import UnclaimedEntryFilter from './UnclaimedEntryFilter';
+import PersistentStateFilterView from './PersistentStateFilterView';
 import { FiberProvider } from './useFiber';
 import { PanelIdContext } from './usePanelId';
 
@@ -777,9 +776,15 @@ describe('usePersistentState filters', () => {
     ];
   }
 
-  function Filter({ filter }: { filter: PersistentStateFilter }) {
-    usePersistentStateFilter(filter);
-    return null;
+  // The component version of usePersistentStateFilter, so these tests cover both
+  const Filter = PersistentStateFilterView;
+
+  const removeUnclaimed: PersistentStateFilter = (key, value, isClaimed) =>
+    !isClaimed;
+
+  /** Removes unclaimed entries while ready, and adds no filter otherwise */
+  function UnclaimedEntryFilter({ ready }: { ready: boolean }) {
+    return <Filter filter={ready ? removeUnclaimed : undefined} />;
   }
 
   function renderWithFilter({
