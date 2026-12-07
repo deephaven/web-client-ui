@@ -6,7 +6,11 @@ import {
   useState,
 } from 'react';
 import Log from '@deephaven/log';
-import { DEFAULT_PRELOAD_DATA_VARIABLES, type ThemeData } from './ThemeModel';
+import {
+  DEFAULT_LIGHT_THEME_KEY,
+  DEFAULT_PRELOAD_DATA_VARIABLES,
+  type ThemeData,
+} from './ThemeModel';
 import {
   calculatePreloadStyleContent,
   getActiveThemes,
@@ -82,6 +86,16 @@ export function ThemeProvider({
     [baseThemes, customThemes]
   );
 
+  // Without an explicit scheme, Spectrum follows the browser's
+  // `prefers-color-scheme` and sets `color-scheme` to match, so native UI such
+  // as Firefox scrollbars and form controls could contradict the active theme.
+  // The first active theme is always the base theme.
+  let colorScheme: 'light' | 'dark' | undefined;
+  if (activeThemes != null) {
+    colorScheme =
+      activeThemes[0].themeKey === DEFAULT_LIGHT_THEME_KEY ? 'light' : 'dark';
+  }
+
   useEffect(
     function updateThemePreloadData() {
       // Don't update preload data until themes have been loaded and activated
@@ -137,7 +151,9 @@ export function ThemeProvider({
       )}
       {value == null ? null : (
         <ThemeContext.Provider value={value}>
-          <SpectrumThemeProvider>{children}</SpectrumThemeProvider>
+          <SpectrumThemeProvider colorScheme={colorScheme}>
+            {children}
+          </SpectrumThemeProvider>
         </ThemeContext.Provider>
       )}
     </>

@@ -150,6 +150,8 @@ You should be able to pass arguments to these commands as if you were running Pl
 
 Snapshots are used by end-to-end tests to visually verify the output. Snapshots are both OS and browser specific. Sometimes changes are made requiring snapshots to be updated. Update snapshots locally by running `npm run e2e:update-snapshots`.
 
+Grids draw to a canvas, so a snapshot of a grid changes with every font or rendering change, even when the data is correct. Only use snapshots for the few grid tests that check the grid looks right. To check what a grid shows, read its contents with [@deephaven/playwright-grid](packages/playwright-grid/README.md), which uses the grid's accessibility description, and compare canvas colours for anything only shown by colour, such as selection or formatting.
+
 Once you are satisfied with the snapshots and everything is passing locally, you need to use the docker image to update snapshots for CI (unless you are running the same platform as CI (Ubuntu)). Run `npm run e2e:update-ci-snapshots` to update the CI snapshots. The snapshots will be written to your local directories. The Linux snapshots should be committed to git (non-Linux snapshots should be automatically ignored by git).
 
 ### Differences in CI vs Local Docker Environments

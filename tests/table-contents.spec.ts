@@ -108,6 +108,8 @@ test('can open a table with column header groups and hidden columns', async ({
 
   await expectColumnHeaderNames(grid, ['x']);
   await expectCellText(grid, 'x', 0, '0');
+  // YandZ only holds hidden columns, so only the top level group is left
+  await expect.poll(() => getColumnHeaderGroupNames(grid)).toEqual(['All']);
 });
 
 test('sorts a column by clicking its header', async ({ page }) => {
