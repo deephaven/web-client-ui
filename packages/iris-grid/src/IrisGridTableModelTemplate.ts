@@ -425,6 +425,7 @@ class IrisGridTableModelTemplate<
 
   handleCustomColumnsChanged(): void {
     this.remapViewportData();
+    this.remapViewportColumns();
     if (
       this._isColumnHeaderGroupsInitialized &&
       this._columnHeaderGroups.length > 0
@@ -1226,6 +1227,25 @@ class IrisGridTableModelTemplate<
   }
 
   /**
+   * Re-resolves the viewport columns by name against the current table columns, as the
+   * indices of the columns the viewport was set with may have changed. Columns that no
+   * longer exist are dropped.
+   */
+  remapViewportColumns(): void {
+    const { viewport, columns: currentColumns } = this;
+    if (viewport?.columns == null) {
+      return;
+    }
+    this.viewport = {
+      ...viewport,
+      columns: viewport.columns.flatMap(column => {
+        const index = this.getColumnIndexByName(column.name);
+        return index != null ? [currentColumns[index]] : [];
+      }),
+    };
+  }
+
+  /**
    * Apply an operation to the table. The viewport subscription is deferred until the
    * new table state is running, as columns from the previous state may have different indices.
    * @param apply Applies the operation to the table. Returns false if the table state did not
@@ -1521,7 +1541,7 @@ class IrisGridTableModelTemplate<
 
       log.debug2('applyViewport', this.viewport);
       const { top, bottom } = this.viewport;
-      const columns = this.getCurrentColumns(this.viewport.columns);
+      const { columns } = this.viewport;
       const [viewportTop, viewportBottom] = this.getCachedViewportRowRange(
         top,
         bottom
@@ -1531,25 +1551,6 @@ class IrisGridTableModelTemplate<
     APPLY_VIEWPORT_THROTTLE,
     { leading: false }
   );
-
-  /**
-   * Resolve columns by name against the current table columns.
-   * Viewport columns may come from a previous table state with different indices.
-   * @param columns Columns to resolve
-   * @returns The current columns matching the provided column names
-   */
-  getCurrentColumns(
-    columns: DhType.Column[] | undefined
-  ): DhType.Column[] | undefined {
-    if (columns == null) {
-      return undefined;
-    }
-    const currentColumns = this.columns;
-    return columns.flatMap(column => {
-      const index = this.getColumnIndexByName(column.name);
-      return index != null ? [currentColumns[index]] : [];
-    });
-  }
 
   applyBufferedViewport(
     viewportTop: number,

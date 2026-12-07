@@ -175,6 +175,8 @@ describe('IrisGridTableModel custom columns', () => {
     ];
     table.columns = newColumns;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (table as any).fireEvent(dh.Table.EVENT_CUSTOMCOLUMNSCHANGED);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (table as any).fireEvent(dh.Table.EVENT_REQUEST_SUCCEEDED);
     jest.runOnlyPendingTimers();
 
