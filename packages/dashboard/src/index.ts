@@ -28,4 +28,6 @@ export * from './useDashboardId';
 export * from './useDhId';
 export * from './usePanelId';
 export * from './usePersistentState';
+export * from './usePersistentStateFilter';
+export * from './PersistentStateFilterView';
 export * from './PersistentStateContext';
