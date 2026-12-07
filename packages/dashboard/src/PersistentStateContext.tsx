@@ -51,7 +51,29 @@ export type PersistentStateContextType = {
    * @returns The iterator result containing the initial state value (state, version, type) if it exists.
    */
   getState: <S>(dhId: string, type: string) => PersistentState<S> | undefined;
+
+  /**
+   * Adds a filter applied when writing state. Use `usePersistentStateFilter` instead of calling this directly.
+   * @param filter The filter to add
+   * @returns A function that removes the filter
+   */
+  addFilter: (filter: PersistentStateFilter) => () => void;
 };
+
+/**
+ * Decides whether to leave an entry out of the state written by a PersistentStateProvider.
+ * Entries left out stay in memory, so a component that mounts later in the session still loads them.
+ * @param key The full key of the entry, not relative to the key root
+ * @param value The entry
+ * @param isClaimed Whether a component has requested the key during the provider's lifetime.
+ *                  Stays true after the component unmounts.
+ * @returns True to leave the entry out
+ */
+export type PersistentStateFilter = (
+  key: PersistentStateKey,
+  value: PersistentState,
+  isClaimed: boolean
+) => boolean;
 
 /**
  * Context that holds methods to track the state of all calls to usePersistentState below this provider.
@@ -95,17 +117,26 @@ function makeKey(dhId: string, type: string): PersistentStateKey {
   return `${dhId}${TYPE_SEPARATOR}${type}`;
 }
 
+/** A filter that removes entries with undefined state, since they load the same as no entry */
+const isUndefinedState: PersistentStateFilter = (key, value) =>
+  value?.state === undefined;
+
 /**
- * Gets the entries to persist. Entries with undefined state are left out because they
- * load the same as no entry. They stay in the map so a component that mounts later
- * in the session still loads them.
+ * Gets the entries to persist, leaving out any entry a filter matches.
+ * @param stateMap All entries, by full key
+ * @param filters The filters to apply
+ * @param claimedKeys Keys a component has requested during the provider's lifetime
+ * @returns The entries to persist
  */
 function getPersistableEntries(
-  stateMap: Map<PersistentStateKey, PersistentState>
+  stateMap: Map<PersistentStateKey, PersistentState>,
+  filters: readonly PersistentStateFilter[],
+  claimedKeys: Set<PersistentStateKey>
 ): [PersistentStateKey, PersistentState][] {
-  return [...stateMap.entries()].filter(
-    ([, value]) => value?.state !== undefined
-  );
+  return [...stateMap.entries()].filter(([key, value]) => {
+    const isClaimed = claimedKeys.has(key);
+    return !filters.some(filter => filter(key, value, isClaimed));
+  });
 }
 
 /**
@@ -169,14 +200,48 @@ export function PersistentStateProvider(
     return new Map<string, PersistentState>();
   });
 
+  // Keys marked as claimed are those that have been requested by a component via `getState` or `addState`.
+  // A ref so it doesn't trigger re-renders when updated.
+  const claimedKeys = useRef(new Set<PersistentStateKey>());
+
+  // Filters added with `usePersistentStateFilter`.
+  // A ref so adding a filter doesn't trigger re-renders.
+  const filters = useRef<PersistentStateFilter[]>([]);
+
+  /**
+   * Calls `onChange` with filtered entries using keys made relative to the key root.
+   * Entries removed by a filter are retained in memory. Filters run in order: the built-in undefined state filter,
+   * then filters added with `usePersistentStateFilter`.
+   * Called when an entry is added, changed, or removed, and when a filter is added or replaced.
+   */
   const emitChange = useCallback(() => {
     onChange(
-      getPersistableEntries(stateMap).map(([key, state]) => [
-        makeRelativeKey(key, keyRoot),
-        state,
-      ])
+      getPersistableEntries(
+        stateMap,
+        [isUndefinedState, ...filters.current],
+        claimedKeys.current
+      ).map(([key, state]) => [makeRelativeKey(key, keyRoot), state])
     );
   }, [keyRoot, onChange, stateMap]);
+
+  /**
+   * Adds a filter, and writes so the entries it matches are left out right away.
+   * Removing the filter doesn't write right away, since it usually happens on unmount.
+   * @param filter The filter to add
+   * @returns A function that removes the filter
+   */
+  const addFilter = useCallback(
+    (filter: PersistentStateFilter) => {
+      // Its own identity, so removing it doesn't remove another registration of the same filter
+      const registration: PersistentStateFilter = (...args) => filter(...args);
+      filters.current = [...filters.current, registration];
+      emitChange();
+      return () => {
+        filters.current = filters.current.filter(f => f !== registration);
+      };
+    },
+    [emitChange]
+  );
 
   // Track which hookId currently owns each (dhId, type) pair
   const hookOwnership = useRef(new Map<PersistentStateKey, string>());
@@ -194,6 +259,7 @@ export function PersistentStateProvider(
       }
 
       hookOwnership.current.set(key, hookId);
+      claimedKeys.current.add(key);
 
       if (isMounted.current && stateMap.get(key) !== state) {
         stateMap.set(key, state);
@@ -213,6 +279,7 @@ export function PersistentStateProvider(
   const getState = useCallback(
     <S,>(id: string, type: string): PersistentState<S> | undefined => {
       const key = makeKey(id, type);
+      claimedKeys.current.add(key);
       const state = stateMap.get(key);
       if (
         state == null &&
@@ -267,8 +334,9 @@ export function PersistentStateProvider(
       removeState,
       deregisterHook,
       getState,
+      addFilter,
     }),
-    [addState, getState, removeState, deregisterHook]
+    [addState, getState, removeState, deregisterHook, addFilter]
   );
 
   return (
