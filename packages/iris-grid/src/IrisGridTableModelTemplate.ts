@@ -424,6 +424,8 @@ class IrisGridTableModelTemplate<
   }
 
   handleCustomColumnsChanged(): void {
+    // A queued call carries columns from before the change and would restore removed columns
+    this.setViewport.cancel();
     this.remapViewportData();
     this.remapViewportColumns();
     if (
@@ -1535,7 +1537,6 @@ class IrisGridTableModelTemplate<
         return;
       }
 
-      // The columns may be from a table state before a pending operation
       this.viewport = {
         top,
         bottom,

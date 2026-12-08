@@ -248,6 +248,29 @@ describe('IrisGridTableModel custom columns', () => {
     expect(table.setViewport).toHaveBeenCalledTimes(1);
   });
 
+  it('discards a queued viewport with stale columns when custom columns change', () => {
+    const a = makeColumn('A', 'double', 0);
+    const b = makeColumn('B', 'java.lang.String', 1);
+    const { model, table, subscription } = makeListeningModel([a, b]);
+    model.setViewport(0, 5, [a, b]);
+    jest.runOnlyPendingTimers();
+    subscription.setViewport.mockClear();
+
+    // The second call is queued by the throttle and not yet run when the columns change
+    model.setViewport(0, 6, [a, b]);
+    model.setViewport(0, 7, [a, b]);
+    table.columns = [makeColumn('A', 'double', 0)];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (table as any).fireEvent(dh.Table.EVENT_CUSTOMCOLUMNSCHANGED);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (table as any).fireEvent(dh.Table.EVENT_REQUEST_SUCCEEDED);
+    jest.runAllTimers();
+
+    subscription.setViewport.mock.calls.forEach(([, , columns]) => {
+      expect(columns.map((c: DhType.Column) => c.name)).toEqual(['A']);
+    });
+  });
+
   it('remaps viewport data to the new column indices when custom columns change', () => {
     const a = makeColumn('A', 'double', 0);
     const b = makeColumn('B', 'java.lang.String', 1);
