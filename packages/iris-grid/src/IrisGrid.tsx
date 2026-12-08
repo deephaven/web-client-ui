@@ -3496,6 +3496,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
   }
 
   handleFilterBarChange(value: string): void {
+    const { isQuickFiltersControlled } = this.props;
     const { focusedFilterBarColumn, quickFilters } = this.state;
     if (focusedFilterBarColumn == null) {
       return;
@@ -3503,7 +3504,11 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     const modelIndex = this.getModelColumn(focusedFilterBarColumn);
     assertNotNull(modelIndex);
     const newQuickFilters = new Map(quickFilters);
-    if (this.applyQuickFilter(modelIndex, value, newQuickFilters)) {
+    const isChanged = this.applyQuickFilter(modelIndex, value, newQuickFilters);
+    // When controlled, local state can lag the parent (e.g. Escape restoring
+    // the original value before the typed value has echoed back), so always
+    // forward the input; the parent decides what changed
+    if (isChanged || isQuickFiltersControlled) {
       this.requestQuickFiltersChange(newQuickFilters);
     }
   }

@@ -1276,6 +1276,35 @@ describe('updateQuickFilters', () => {
     act(() => component.handleFilterBarChange('bar'));
     expect(component.requestQuickFiltersChange).toHaveBeenCalledTimes(1);
   });
+
+  it('forwards an unchanged filter bar value to the parent when controlled', () => {
+    const onQuickFiltersChange = jest.fn();
+    const ref = React.createRef<IrisGrid>();
+    render(
+      <IrisGrid
+        ref={ref}
+        model={irisGridTestUtils.makeModel()}
+        settings={DEFAULT_SETTINGS}
+        isQuickFiltersControlled
+        quickFilters={new Map()}
+        onQuickFiltersChange={onQuickFiltersChange}
+      />
+    );
+    act(() => {
+      ref.current?.setState({
+        focusedFilterBarColumn: 0,
+        isFilterBarShown: true,
+      });
+    });
+
+    // Typed value sent to the parent, then Escape restores the empty value
+    // before the parent has echoed the typed value back
+    act(() => ref.current?.handleFilterBarChange('foo'));
+    act(() => ref.current?.handleFilterBarChange(''));
+
+    expect(onQuickFiltersChange).toHaveBeenCalledTimes(2);
+    expect(onQuickFiltersChange).toHaveBeenLastCalledWith(new Map());
+  });
 });
 
 describe('controlled sorts and quick filters', () => {
