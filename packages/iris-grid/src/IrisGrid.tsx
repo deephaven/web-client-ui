@@ -5179,7 +5179,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
    * @param coordinates Top-left coordinates of the button
    * @returns The button container element
    */
-  getAdvancedFilterButton(
+  private getAdvancedFilterButton(
     columnIndex: VisibleIndex,
     modelColumn: ModelIndex,
     coordinates: { x: number; y: number }
