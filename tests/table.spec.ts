@@ -321,6 +321,29 @@ test.describe('tests simple table operations', () => {
 
     // Check snapshot
     await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+
+    // Sort from the advanced filter dialog (x column is still focused)
+    await page
+      .locator('.iris-grid .grid-wrapper button.advanced-filter-button')
+      .first()
+      .click();
+    const advancedFilterCreator = page.locator('.advanced-filter-creator');
+    await expect(advancedFilterCreator).toHaveCount(1);
+
+    const sortDescending = advancedFilterCreator.getByRole('button', {
+      name: 'Sort x Descending',
+    });
+    await sortDescending.click();
+    // The active state is derived from the model sort, so it confirms the
+    // sort reached the model rather than just toggling the button
+    await expect(sortDescending).toHaveClass(/active/);
+    await waitForLoadingDone(page);
+
+    await advancedFilterCreator.locator('button:has-text("Done")').click();
+    await expect(advancedFilterCreator).toHaveCount(0);
+
+    // Check snapshot
+    await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
   });
 });
 
