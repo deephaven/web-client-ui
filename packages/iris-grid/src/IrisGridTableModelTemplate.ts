@@ -1227,22 +1227,43 @@ class IrisGridTableModelTemplate<
   }
 
   /**
-   * Re-resolves the viewport columns by name against the current table columns, as the
-   * indices of the columns the viewport was set with may have changed. Columns that no
-   * longer exist are dropped.
+   * Re-resolves columns by name against the current table columns, as the indices of
+   * columns from a previous table state may have changed.
+   * @param columns Columns to resolve
+   * @param isDropMissing Drop columns that no longer exist. Otherwise they are kept as
+   * set, so the table still reports columns the user set incorrectly.
+   * @returns The same array if nothing changed, so duplicate viewports are still detected
    */
+  resolveViewportColumns(
+    columns: DhType.Column[] | undefined,
+    isDropMissing: boolean
+  ): DhType.Column[] | undefined {
+    if (columns == null) {
+      return columns;
+    }
+    const { columns: currentColumns } = this;
+    const resolved = columns.flatMap(column => {
+      const index = this.getColumnIndexByName(column.name);
+      if (index != null) {
+        return [currentColumns[index]];
+      }
+      return isDropMissing ? [] : [column];
+    });
+    return resolved.length === columns.length &&
+      resolved.every((column, i) => column === columns[i])
+      ? columns
+      : resolved;
+  }
+
   remapViewportColumns(): void {
-    const { viewport, columns: currentColumns } = this;
+    const { viewport } = this;
     if (viewport?.columns == null) {
       return;
     }
-    this.viewport = {
-      ...viewport,
-      columns: viewport.columns.flatMap(column => {
-        const index = this.getColumnIndexByName(column.name);
-        return index != null ? [currentColumns[index]] : [];
-      }),
-    };
+    const columns = this.resolveViewportColumns(viewport.columns, true);
+    if (columns !== viewport.columns) {
+      this.viewport = { ...viewport, columns };
+    }
   }
 
   /**
@@ -1514,10 +1535,11 @@ class IrisGridTableModelTemplate<
         return;
       }
 
+      // The columns may be from a table state before a pending operation
       this.viewport = {
         top,
         bottom,
-        columns,
+        columns: this.resolveViewportColumns(columns, false),
       };
       log.debug2('setViewport', this.viewport);
 
