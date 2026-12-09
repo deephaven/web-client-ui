@@ -5134,8 +5134,11 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       isValid = quickFilter.filter != null;
     }
     const isBarFiltered = quickFilters.size !== 0 || advancedFilters.size !== 0;
-    // Only offer the button when there is a menu for it to open
+    // Only offer the button when render() creates a menu for this column
     const showAdvancedFilterButton =
+      metricCalculator
+        .getAdvancedFilterColumns(metricState, metrics)
+        .includes(focusedFilterBarColumn) &&
       metricCalculator.getAdvancedFilterMenuCoordinates(
         focusedFilterBarColumn,
         metricState,

@@ -934,6 +934,52 @@ describe('Advanced Filter', () => {
     ).toHaveLength(0);
   });
 
+  it('does not render a button in the focused input for a column excluded from getAdvancedFilterColumns', () => {
+    const model = irisGridTestUtils.makeModel();
+    const getMetricCalculator = (
+      ...args: ConstructorParameters<typeof IrisGridMetricCalculator>
+    ) => {
+      const calculator = new IrisGridMetricCalculator(...args);
+      // Coordinates still resolve for column 0, but it is not an advanced filter column
+      jest.spyOn(calculator, 'getAdvancedFilterColumns').mockReturnValue([1]);
+      return calculator;
+    };
+
+    const ref = React.createRef<IrisGrid>();
+    const { container } = render(
+      <IrisGrid
+        ref={ref}
+        model={model}
+        settings={DEFAULT_SETTINGS}
+        getMetricCalculator={getMetricCalculator}
+      />
+    );
+
+    act(() => {
+      ref.current?.setState({
+        isFilterBarShown: true,
+        focusedFilterBarColumn: 0,
+      });
+    });
+
+    expect(container.querySelector('.iris-grid-input-field')).not.toBeNull();
+    expect(
+      container.querySelectorAll(
+        '.iris-grid-input-autosized-wrapper .advanced-filter-button'
+      )
+    ).toHaveLength(0);
+
+    act(() => {
+      ref.current?.setState({ focusedFilterBarColumn: 1 });
+    });
+
+    expect(
+      container.querySelectorAll(
+        '.iris-grid-input-autosized-wrapper .advanced-filter-button'
+      )
+    ).toHaveLength(1);
+  });
+
   describe('handleAdvancedFilterSortChange', () => {
     function makeSortComponent(sorts: readonly SortDescriptor[] = []) {
       const model = irisGridTestUtils.makeModel();
