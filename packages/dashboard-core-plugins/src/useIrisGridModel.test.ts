@@ -1,4 +1,4 @@
-import { type IrisGridModel } from '@deephaven/iris-grid';
+import { IrisGridModel, IrisGridModelFactory } from '@deephaven/iris-grid';
 import { type dh } from '@deephaven/jsapi-types';
 import { TestUtils } from '@deephaven/test-utils';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -155,4 +155,173 @@ it('should close the base model if transformModel rejects', async () => {
   await waitFor(() => expect(result.current.status).toBe('error'));
   expect((result.current as IrisGridModelFetchErrorResult).error).toBe(error);
   expect(mockModel.close).toHaveBeenCalledTimes(1);
+});
+
+describe('model lifecycle', () => {
+  const mockMakeModel = IrisGridModelFactory.makeModel as jest.Mock;
+
+  function makeTable(): dh.Table {
+    return TestUtils.createMockProxy<dh.Table>({ close: jest.fn() });
+  }
+
+  function makeModel(): IrisGridModel {
+    return TestUtils.createMockProxy<IrisGridModel>({
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      close: jest.fn(),
+    });
+  }
+
+  beforeEach(() => {
+    mockMakeModel.mockClear();
+  });
+
+  afterEach(() => {
+    mockMakeModel.mockImplementation(() => mockModel);
+  });
+
+  it('closes the model on unmount', async () => {
+    const model = makeModel();
+    mockMakeModel.mockResolvedValueOnce(model);
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { result, unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(model.close).not.toHaveBeenCalled();
+    unmount();
+    expect(model.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the previous model on reload', async () => {
+    const model1 = makeModel();
+    const model2 = makeModel();
+    mockMakeModel.mockResolvedValueOnce(model1).mockResolvedValueOnce(model2);
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { result, unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    await act(async () => {
+      result.current.reload();
+    });
+    await waitFor(() =>
+      expect((result.current as IrisGridModelFetchSuccessResult).model).toBe(
+        model2
+      )
+    );
+    expect(model1.close).toHaveBeenCalledTimes(1);
+    expect(model2.close).not.toHaveBeenCalled();
+    unmount();
+    expect(model2.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the previous model when fetch changes', async () => {
+    const model1 = makeModel();
+    const model2 = makeModel();
+    mockMakeModel.mockResolvedValueOnce(model1).mockResolvedValueOnce(model2);
+    const fetch1 = jest.fn(() => Promise.resolve(makeTable()));
+    const fetch2 = jest.fn(() => Promise.resolve(makeTable()));
+    const { result, rerender } = renderHook(
+      ({ fetch }) => useIrisGridModel(fetch),
+      { initialProps: { fetch: fetch1 } }
+    );
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    rerender({ fetch: fetch2 });
+    await waitFor(() =>
+      expect((result.current as IrisGridModelFetchSuccessResult).model).toBe(
+        model2
+      )
+    );
+    expect(model1.close).toHaveBeenCalledTimes(1);
+    expect(model2.close).not.toHaveBeenCalled();
+  });
+
+  it('closes a model that resolves after unmount', async () => {
+    const model = makeModel();
+    let resolveModel: (m: IrisGridModel) => void = () => undefined;
+    mockMakeModel.mockReturnValueOnce(
+      new Promise<IrisGridModel>(resolve => {
+        resolveModel = resolve;
+      })
+    );
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(mockMakeModel).toHaveBeenCalled());
+    unmount();
+    await act(async () => {
+      resolveModel(model);
+    });
+    expect(model.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a model whose state update has not committed at unmount', async () => {
+    const model = makeModel();
+    let resolveModel: (m: IrisGridModel) => void = () => undefined;
+    mockMakeModel.mockReturnValueOnce(
+      new Promise<IrisGridModel>(resolve => {
+        resolveModel = resolve;
+      })
+    );
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(mockMakeModel).toHaveBeenCalled());
+    // Let the load resume and queue its state update without letting React
+    // commit it, so the model never reaches the hook's effects.
+    resolveModel(model);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(model.addEventListener).not.toHaveBeenCalled();
+    unmount();
+    expect(model.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a reloaded model that resolves after unmount', async () => {
+    const model1 = makeModel();
+    const model2 = makeModel();
+    let resolveModel: (m: IrisGridModel) => void = () => undefined;
+    mockMakeModel.mockResolvedValueOnce(model1).mockReturnValueOnce(
+      new Promise<IrisGridModel>(resolve => {
+        resolveModel = resolve;
+      })
+    );
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { result, unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    await act(async () => {
+      result.current.reload();
+    });
+    await waitFor(() => expect(mockMakeModel).toHaveBeenCalledTimes(2));
+    unmount();
+    expect(model1.close).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveModel(model2);
+    });
+    expect(model2.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the table if makeModel throws', async () => {
+    const table = makeTable();
+    const error = new Error('makeModel failed');
+    mockMakeModel.mockRejectedValueOnce(error);
+    const fetch = jest.fn(() => Promise.resolve(table));
+    const { result } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect((result.current as IrisGridModelFetchErrorResult).error).toBe(error);
+    expect(table.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close a disconnected model', async () => {
+    const model = makeModel();
+    mockMakeModel.mockResolvedValueOnce(model);
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { result, unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    const [, handleDisconnect] = (
+      model.addEventListener as jest.Mock
+    ).mock.calls.find(([type]) => type === IrisGridModel.EVENT.DISCONNECT);
+    act(() => {
+      handleDisconnect();
+    });
+    expect(result.current.status).toBe('error');
+    unmount();
+    expect(model.close).not.toHaveBeenCalled();
+  });
 });
