@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.36.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v1.36.0) (2026-12-09)
+
+### Performance Improvements
+
+- Draw grid text cells faster ([#2874](https://github.com/deephaven/web-client-ui/issues/2874)) ([b4d5de2](https://github.com/deephaven/web-client-ui/commit/b4d5de2d13f36485fe80689685c771eaaf02f754))
+
 ## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
 
 ### Features

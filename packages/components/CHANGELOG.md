@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.36.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v1.36.0) (2026-12-09)
+
+### Bug Fixes
+
+- Match color-scheme and Firefox scrollbars to the active theme ([#2875](https://github.com/deephaven/web-client-ui/issues/2875)) ([a0aa42c](https://github.com/deephaven/web-client-ui/commit/a0aa42ca86f1f7c4ec1c254a60649860b89426d6))
+
 ## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
 
 **Note:** Version bump only for package @deephaven/components

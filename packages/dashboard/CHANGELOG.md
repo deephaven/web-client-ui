@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.36.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v1.36.0) (2026-12-09)
+
+### Features
+
+- DH-24423: Add persisted state filters to remove unclaimed state ([#2872](https://github.com/deephaven/web-client-ui/issues/2872)) ([0582a30](https://github.com/deephaven/web-client-ui/commit/0582a302813e9f93f276bdf351eb7d72170663bf))
+
 ## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
 
 ### Features
