@@ -5,7 +5,7 @@ import {
   IrisGridModelFactory,
   type IrisGridModelTransform,
 } from '@deephaven/iris-grid';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type IrisGridModelFetch = () => Promise<dh.Table>;
 
@@ -41,9 +41,19 @@ export function useIrisGridModel(
   const [error, setError] = useState<unknown>();
   const [isLoading, setIsLoading] = useState(true);
 
+  // Incremented on every load and on unmount, so a load that settles after
+  // being superseded knows to close its model instead of using it.
+  const loadIdRef = useRef(0);
+
   const makeModel = useCallback(async () => {
     const table = await fetch();
-    const newModel = await IrisGridModelFactory.makeModel(dh, table);
+    let newModel: IrisGridModel;
+    try {
+      newModel = await IrisGridModelFactory.makeModel(dh, table);
+    } catch (e) {
+      table.close();
+      throw e;
+    }
     if (transformModel == null) {
       return newModel;
     }
@@ -59,54 +69,46 @@ export function useIrisGridModel(
     }
   }, [dh, fetch, transformModel]);
 
-  const reload = useCallback(async () => {
+  const loadModel = useCallback(async () => {
+    loadIdRef.current += 1;
+    const loadId = loadIdRef.current;
     setIsLoading(true);
     setError(undefined);
     try {
       const newModel = await makeModel();
+      if (loadId !== loadIdRef.current) {
+        newModel.close();
+        return;
+      }
       setModel(newModel);
-      setIsLoading(false);
     } catch (e) {
+      if (loadId !== loadIdRef.current) {
+        return;
+      }
       setError(e);
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [makeModel]);
 
   useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      setIsLoading(true);
-      setError(undefined);
-      try {
-        const newModel = await makeModel();
-        if (!cancelled) {
-          setModel(newModel);
-          setIsLoading(false);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e);
-          setIsLoading(false);
-        }
-      }
-    }
-
-    init();
-
+    loadModel();
     return () => {
-      cancelled = true;
+      loadIdRef.current += 1;
     };
-  }, [makeModel]);
+  }, [loadModel]);
 
   useEffect(
-    function startListeningModel() {
+    function manageModel() {
       if (!model) {
         return;
       }
 
+      let isDisconnected = false;
+
       // If the table inside a widget is disconnected, then don't bother trying to listen to reconnect, just close it and show a message
       // Widget closes the table already when it is disconnected, so no need to close it again
       function handleDisconnect() {
+        isDisconnected = true;
         setError(new Error('Table disconnected'));
         setModel(undefined);
         setIsLoading(false);
@@ -119,6 +121,11 @@ export function useIrisGridModel(
           IrisGridModel.EVENT.DISCONNECT,
           handleDisconnect
         );
+        // This hook owns the model: close it when it is replaced or the hook
+        // unmounts so its table's server export is released.
+        if (!isDisconnected) {
+          model.close();
+        }
       };
     },
     [model]
@@ -126,16 +133,16 @@ export function useIrisGridModel(
 
   const result: IrisGridModelFetchResult = useMemo(() => {
     if (isLoading) {
-      return { reload, status: 'loading' };
+      return { reload: loadModel, status: 'loading' };
     }
     if (error != null) {
-      return { error, reload, status: 'error' };
+      return { error, reload: loadModel, status: 'error' };
     }
     if (model != null) {
-      return { model, reload, status: 'success' };
+      return { model, reload: loadModel, status: 'success' };
     }
     throw new Error('Invalid state');
-  }, [error, isLoading, model, reload]);
+  }, [error, isLoading, loadModel, model]);
 
   return result;
 }
