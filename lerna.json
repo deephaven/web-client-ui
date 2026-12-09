@@ -3,7 +3,7 @@
   "version": "1.36.0",
   "command": {
     "publish": {
-      "distTag": "v1"
+      "distTag": "latest"
     },
     "version": {
       "changelogPreset": "conventionalcommits"
