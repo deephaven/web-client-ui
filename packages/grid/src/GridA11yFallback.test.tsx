@@ -172,6 +172,23 @@ it('keeps the describe button out of the tab order', () => {
   ).toHaveAttribute('tabindex', '-1');
 });
 
+it('does not pass toggle clicks on to the grid canvas', async () => {
+  const onCanvasClick = jest.fn();
+  render(
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div onClick={onCanvasClick}>
+      <GridA11yFallback registerDrawListener={() => () => undefined} />
+    </div>
+  );
+
+  await describeContents();
+
+  expect(onCanvasClick).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('button', { name: 'Hide the grid contents' })
+  ).toBeInTheDocument();
+});
+
 it('renders the snapshot as a table of headers and cells', async () => {
   renderFallback();
 
@@ -241,6 +258,41 @@ it('stops describing the contents when toggled off', async () => {
   expect(
     screen.getByRole('button', { name: 'Describe the grid contents' })
   ).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('describes the contents as they were drawn when the model changes before rendering', async () => {
+  let removedColumn: ModelIndex | null = null;
+  const model = new MockGridModel({ rowCount: 100, columnCount: 2 });
+  const textForCell = model.textForCell.bind(model);
+  jest.spyOn(model, 'textForCell').mockImplementation((column, row) => {
+    if (column === removedColumn) {
+      throw new Error(`Column ${column} was removed`);
+    }
+    return textForCell(column, row);
+  });
+  let drawListener: GridDrawListener | null = null;
+  render(
+    <GridA11yFallback
+      registerDrawListener={listener => {
+        drawListener = listener;
+        return () => {
+          drawListener = null;
+        };
+      }}
+    />
+  );
+  await describeContents();
+
+  act(() => {
+    drawListener?.({
+      model,
+      metrics: makeMetrics(),
+    } as unknown as GridRenderState);
+    // The grid draws again with new metrics once the model updates
+    removedColumn = 1;
+  });
+
+  expect(screen.getByText('1,0')).toBeInTheDocument();
 });
 
 it('describes nothing when the grid has not drawn yet', async () => {

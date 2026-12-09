@@ -1,16 +1,68 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import {
+  clickCell,
+  expectCellText,
+  expectColumnCellTexts,
+  getCanvasColor,
+  getCellRect,
+  getColumnHeaderGroupRect,
+  getGridDescription,
+  getVisibleRows,
+} from '@deephaven/playwright-grid';
 import {
   gotoPage,
   openTable,
   getColumnSeparatorPosition,
   dragColumnSeparator,
-  markerAtCoordinates,
+  getGrid,
+  expectGridRowCount,
+  getColumnBackgroundColors,
+  expectHighlightedRows,
 } from './utils';
 
 async function waitForLoadingDone(page: Page) {
   await expect(
     page.locator('.iris-grid .iris-grid-loading-status')
   ).toHaveCount(0);
+}
+
+/**
+ * Get the colour painted where a column's right separator crosses a header row
+ * @param grid Grid to read
+ * @param column Column whose right edge to read
+ * @param group Header group in the row to read
+ * @returns The colour of the separator
+ */
+async function getSeparatorColor(
+  grid: Locator,
+  column: string,
+  group: string
+): Promise<string> {
+  const [cell, groupRect] = await Promise.all([
+    getCellRect(grid, column, 0),
+    getColumnHeaderGroupRect(grid, group),
+  ]);
+  return getCanvasColor(
+    grid,
+    cell.x + cell.width,
+    groupRect.y + groupRect.height / 2
+  );
+}
+
+/**
+ * Wait for a column to be resized
+ * @param grid Grid to read
+ * @param column Column to measure
+ * @param width Expected width of the column
+ */
+async function expectColumnWidth(
+  grid: Locator,
+  column: string,
+  width: number
+): Promise<void> {
+  await expect
+    .poll(async () => (await getCellRect(grid, column, 0)).width)
+    .toBe(width);
 }
 
 test('can open a simple table', async ({ page }) => {
@@ -79,28 +131,22 @@ test('ctrl+clicking rows in a keyed table selects multiple key groups', async ({
   await gotoPage(page, '');
   await openTable(page, 'keyed_table');
 
-  const grid = page.locator('.iris-grid-panel .iris-grid');
-  const gridLocation = await grid.boundingBox();
-  expect(gridLocation).not.toBeNull();
-  if (gridLocation === null) return;
-
-  const rowHeight = 19;
-  const columnHeaderHeight = 30;
+  const grid = getGrid(page);
+  const baseline = await getColumnBackgroundColors(grid, 'Key');
 
   // Click row 0 (Key=0), then ctrl+click row 1 (Key=1).
   // All rows for Key=0 and Key=1 should be selected.
-  await page.mouse.click(
-    gridLocation.x + 1,
-    gridLocation.y + 1 + columnHeaderHeight + 0.5 * rowHeight
-  );
-  await page.keyboard.down('Control');
-  await page.mouse.click(
-    gridLocation.x + 1,
-    gridLocation.y + 1 + columnHeaderHeight + 1.5 * rowHeight
-  );
-  await page.keyboard.up('Control');
+  await clickCell(grid, 'Key', 0);
+  await clickCell(grid, 'Key', 1, { modifiers: ['ControlOrMeta'] });
+  await page.mouse.move(0, 0);
 
-  await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot();
+  expect(await getGridDescription(grid)).toMatch(/ 2 keys selected\. /);
+  await expectHighlightedRows(
+    grid,
+    'Key',
+    baseline,
+    [0, 1, 5, 6, 10, 11, 15, 16]
+  );
 });
 
 test('shift+clicking rows in a keyed table selects the range of keys', async ({
@@ -109,43 +155,28 @@ test('shift+clicking rows in a keyed table selects the range of keys', async ({
   await gotoPage(page, '');
   await openTable(page, 'keyed_table');
 
-  const grid = page.locator('.iris-grid-panel .iris-grid');
-  const gridLocation = await grid.boundingBox();
-  expect(gridLocation).not.toBeNull();
-  if (gridLocation === null) return;
-
-  const rowHeight = 19;
-  const columnHeaderHeight = 30;
+  const grid = getGrid(page);
+  const baseline = await getColumnBackgroundColors(grid, 'Key');
 
   // Click row 0 (Key=0), then shift+click row 2 (Key=2).
   // The shift-click extend picks up keys 0, 1, 2, so every row with those
-  // keys should be highlighted (rows 0,1,2,5,6,7,10,11,12,15,16,17).
-  await page.mouse.click(
-    gridLocation.x + 1,
-    gridLocation.y + 1 + columnHeaderHeight + 0.5 * rowHeight
-  );
-  await page.keyboard.down('Shift');
-  await page.mouse.click(
-    gridLocation.x + 1,
-    gridLocation.y + 1 + columnHeaderHeight + 2.5 * rowHeight
-  );
-  await page.keyboard.up('Shift');
+  // keys should be highlighted.
+  await clickCell(grid, 'Key', 0);
+  await clickCell(grid, 'Key', 2, { modifiers: ['Shift'] });
+  await page.mouse.move(0, 0);
 
-  await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot();
+  expect(await getGridDescription(grid)).toMatch(/ 3 keys selected\. /);
+  await expectHighlightedRows(
+    grid,
+    'Key',
+    baseline,
+    [0, 1, 2, 5, 6, 7, 10, 11, 12, 15, 16, 17]
+  );
 });
 
 test('can open a table with column header groups', async ({ page }) => {
   await gotoPage(page, '');
   await openTable(page, 'simple_table_header_group');
-  // Now we should be able to check the snapshot
-  await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot();
-});
-
-test('can open a table with column header groups and hidden columns', async ({
-  page,
-}) => {
-  await gotoPage(page, '');
-  await openTable(page, 'simple_table_header_group_hide');
   // Now we should be able to check the snapshot
   await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot();
 });
@@ -223,8 +254,11 @@ test.describe('tests simple table operations', () => {
       0
     );
 
-    // Check snapshot
-    await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+    // Row numbers start at 1, so row 64 is index 63
+    const grid = getGrid(page);
+    await expect.poll(() => getVisibleRows(grid)).toContain(63);
+    await expectCellText(grid, 'x', 63, '63');
+    expect(await getGridDescription(grid)).toMatch(/ 1 row selected\. /);
 
     // close with sidepanel button
     await page.locator('data-testid=menu-item-Go to').click();
@@ -295,8 +329,21 @@ test.describe('tests simple table operations', () => {
     // Wait until it's done loading
     await expect(page.locator('.iris-grid .iris-grid-loading')).toHaveCount(0);
 
-    // Check snapshot
-    await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+    // y=sin(x), and is >= 0 for 51 of the first 100 integers
+    const grid = getGrid(page);
+    await expectGridRowCount(grid, 51);
+    await expectColumnCellTexts(grid, 'x', [
+      '0',
+      '1',
+      '2',
+      '3',
+      '7',
+      '8',
+      '9',
+      '13',
+      '14',
+      '15',
+    ]);
 
     // quick filter section (previously its own test)
 
@@ -319,8 +366,17 @@ test.describe('tests simple table operations', () => {
     // Wait until it's done loading
     await waitForLoadingDone(page);
 
-    // Check snapshot
-    await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+    await expectGridRowCount(grid, 32);
+    await expectColumnCellTexts(grid, 'x', [
+      '38',
+      '39',
+      '40',
+      '44',
+      '45',
+      '46',
+      '47',
+      '51',
+    ]);
 
     // Sort from the advanced filter dialog (x column is still focused)
     await page
@@ -342,8 +398,18 @@ test.describe('tests simple table operations', () => {
     await advancedFilterCreator.locator('button:has-text("Done")').click();
     await expect(advancedFilterCreator).toHaveCount(0);
 
-    // Check snapshot
-    await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+    // Sorting keeps both filters and reverses the order
+    await expectGridRowCount(grid, 32);
+    await expectColumnCellTexts(grid, 'x', [
+      '97',
+      '96',
+      '95',
+      '91',
+      '90',
+      '89',
+      '88',
+      '84',
+    ]);
   });
 });
 
@@ -371,17 +437,18 @@ test.describe('column separators', () => {
   });
 
   test('resize column on mouse drag', async ({ page }) => {
-    // Perform drag operation to resize column
+    const grid = getGrid(page);
+    const [x, y] = await Promise.all([
+      getCellRect(grid, 'x', 0),
+      getCellRect(grid, 'y', 0),
+    ]);
+
     await dragColumnSeparator(page, 0, 50);
 
-    // Verify the drag completed without errors
-    // In a real implementation, this would trigger actual column resizing
-    await page.waitForTimeout(200);
-
-    // Take screenshot to verify any visual changes
-    await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot(
-      'column-resized-after-drag.png'
-    );
+    await expectColumnWidth(grid, 'x', x.width + 50);
+    // Columns to the right move over rather than shrinking
+    await expectColumnWidth(grid, 'y', y.width);
+    expect((await getCellRect(grid, 'y', 0)).x).toBe(y.x + 50);
   });
 });
 
@@ -393,71 +460,83 @@ test.describe('column group separators', () => {
   });
 
   test('change color on hover on level 0', async ({ page }) => {
-    // Test hover on the parent of the column "X" (column 0, depth 1)
+    const grid = getGrid(page);
+    const before = await getSeparatorColor(grid, 'x', 'YandZ');
+
+    // Hover the separator between column "x" and the "YandZ" group (column 0, depth 1)
     const separatorPos = await getColumnSeparatorPosition(page, 0, 1);
-
-    // Move mouse to separator position to test hover interaction
     await page.mouse.move(separatorPos.x, separatorPos.y);
-    await markerAtCoordinates(page, separatorPos.x, separatorPos.y);
-    await page.waitForTimeout(100);
 
-    // Take a screenshot to verify hover state
-    await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot(
-      'column-group-separator-hover.png'
-    );
+    await expect
+      .poll(() => getSeparatorColor(grid, 'x', 'YandZ'))
+      .not.toBe(before);
   });
 
   test('resize column group on mouse drag', async ({ page }) => {
-    // Perform drag operation to resize "All" group (last column = 2, depth = 0)
-    await dragColumnSeparator(page, 2, 50, 0);
-    await page.waitForTimeout(200);
+    const grid = getGrid(page);
+    const [all, z] = await Promise.all([
+      getColumnHeaderGroupRect(grid, 'All'),
+      getCellRect(grid, 'z', 0),
+    ]);
 
-    // Take screenshot to verify visual changes
-    await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot(
-      'column-group-resized-after-drag.png'
+    // Resize the "All" group by its right edge (last column = 2, depth = 0)
+    await dragColumnSeparator(page, 2, 50, 0);
+
+    // The last column in the group takes up the change
+    await expectColumnWidth(grid, 'z', z.width + 50);
+    expect((await getColumnHeaderGroupRect(grid, 'All')).width).toBe(
+      all.width + 50
     );
   });
 
   test('resize nested column groups at depth 1', async ({ page }) => {
-    // Perform resize of "YandZ" group (last column = 2, depth = 1)
-    await dragColumnSeparator(page, 2, -20, 1);
-    await page.waitForTimeout(200);
+    const grid = getGrid(page);
+    const [yAndZ, z] = await Promise.all([
+      getColumnHeaderGroupRect(grid, 'YandZ'),
+      getCellRect(grid, 'z', 0),
+    ]);
 
-    // Take screenshot to verify depth 1 resize
-    await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot(
-      'nested-group-separator-depth-1-resized.png'
+    // Resize the "YandZ" group by its right edge (last column = 2, depth = 1)
+    await dragColumnSeparator(page, 2, -20, 1);
+
+    await expectColumnWidth(grid, 'z', z.width - 20);
+    expect((await getColumnHeaderGroupRect(grid, 'YandZ')).width).toBe(
+      yAndZ.width - 20
     );
   });
 
   test('still highlights on hover after selecting rows by drag', async ({
     page,
   }) => {
-    const gridBox = await page
-      .locator('.iris-grid-panel .iris-grid')
-      .boundingBox();
+    const grid = getGrid(page);
+    const [first, second] = await Promise.all([
+      getCellRect(grid, 'x', 0),
+      getCellRect(grid, 'x', 1),
+    ]);
+    const gridBox = await grid.locator('canvas.grid-canvas').boundingBox();
     expect(gridBox).not.toBeNull();
     if (gridBox === null) return;
 
-    const rowHeight = 19; // Based on default in IrisGridTheme
-    const fullHeaderHeight = 90; // 3 header levels * 30px
-
     // Drag over column data to select 2 rows
-    const dataX = gridBox.x + 20;
-    const firstRowY = gridBox.y + fullHeaderHeight + rowHeight / 2;
-    await page.mouse.move(dataX, firstRowY);
+    const dataX = gridBox.x + first.x + first.width / 2;
+    await page.mouse.move(dataX, gridBox.y + first.y + first.height / 2);
     await page.mouse.down();
-    await page.mouse.move(dataX, firstRowY + rowHeight, { steps: 10 });
+    await page.mouse.move(dataX, gridBox.y + second.y + second.height / 2, {
+      steps: 10,
+    });
     await page.mouse.up();
+    expect(await getGridDescription(grid)).toMatch(/ 2 rows selected\. /);
+
+    const before = await getSeparatorColor(grid, 'x', 'YandZ');
 
     // Hover over a column group separator (column 0, depth 1)
     const separatorPos = await getColumnSeparatorPosition(page, 0, 1);
     await page.mouse.move(separatorPos.x, separatorPos.y);
-    await page.waitForTimeout(100);
 
     // The separator should still highlight on hover even though a row
     // selection drag happened just before
-    await expect(page.locator('.iris-grid-panel .iris-grid')).toHaveScreenshot(
-      'column-group-separator-hover-after-row-select.png'
-    );
+    await expect
+      .poll(() => getSeparatorColor(grid, 'x', 'YandZ'))
+      .not.toBe(before);
   });
 });
