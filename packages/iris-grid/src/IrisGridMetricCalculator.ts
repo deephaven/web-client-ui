@@ -36,8 +36,11 @@ export type IrisGridMetricCalculatorOptions = GridMetricCalculatorOptions & {
 };
 
 export class IrisGridMetricCalculator extends GridMetricCalculator {
-  /** Width of the anchor element for the advanced filter menu in the filter bar cell */
-  static ADVANCED_FILTER_MENU_ANCHOR_WIDTH = 20;
+  /** Rendered width of the advanced filter button in the filter bar (icon plus padding) */
+  static ADVANCED_FILTER_BUTTON_WIDTH = 21;
+
+  /** Rendered height of the advanced filter button in the filter bar */
+  static ADVANCED_FILTER_BUTTON_HEIGHT = 23;
 
   // Column widths by name to keep track of columns going in and out of viewport.
   private userColumnWidthsByName: Map<ColumnName, number>;
@@ -563,9 +566,10 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
 
     const { x, y, width } = filterBoxCoordinates;
 
+    // Same 4px right inset as the button inside the focused filter input
     return {
-      x: x + width - 25, // Right edge of filter box (24px button + 1px for border)
-      y: y + 2, // 2px top margin for the button
+      x: x + width - IrisGridMetricCalculator.ADVANCED_FILTER_BUTTON_WIDTH - 4,
+      y: y + 2,
     };
   }
 
@@ -587,26 +591,44 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
 
   /**
    * Get the coordinates of the element the advanced filter menu is anchored to.
-   * Anchored to the right edge of the filter bar cell when the filter bar is shown,
+   * Anchored to the advanced filter button when the filter bar is shown,
    * otherwise to the column header.
    * @param index The visible index of the column
    * @param state The current IrisGridMetricState
    * @param metrics The grid metrics
    * @returns Coordinates for the menu anchor, or null if the menu should not be rendered
    */
-  // eslint-disable-next-line class-methods-use-this
   getAdvancedFilterMenuCoordinates(
     index: VisibleIndex,
     state: IrisGridMetricState,
     metrics: GridMetrics
   ): { x: number; y: number; width: number; height: number } | null {
-    // Only handle standard columns (>= 0) in the base implementation
+    const { isFilterBarShown } = state;
+
+    // The button opens the menu, so the menu follows wherever
+    // getFilterInputCoordinates places the button, including plugin columns
+    if (isFilterBarShown) {
+      const buttonCoordinates = this.getAdvancedFilterButtonCoordinates(
+        index,
+        state,
+        metrics
+      );
+      if (buttonCoordinates == null) {
+        return null;
+      }
+      return {
+        ...buttonCoordinates,
+        width: IrisGridMetricCalculator.ADVANCED_FILTER_BUTTON_WIDTH,
+        height: IrisGridMetricCalculator.ADVANCED_FILTER_BUTTON_HEIGHT,
+      };
+    }
+
+    // Only handle standard column headers (>= 0) in the base implementation
     // Plugins can override to handle special columns (e.g., negative indices)
     if (index < 0) {
       return null;
     }
 
-    const { isFilterBarShown, theme } = state;
     const { gridX, allColumnXs, allColumnWidths, columnHeaderHeight } = metrics;
 
     const columnX = allColumnXs.get(index);
@@ -614,19 +636,6 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
 
     if (columnX == null || columnWidth == null || columnWidth <= 0) {
       return null;
-    }
-
-    if (isFilterBarShown) {
-      return {
-        x:
-          gridX +
-          columnX +
-          columnWidth -
-          IrisGridMetricCalculator.ADVANCED_FILTER_MENU_ANCHOR_WIDTH,
-        y: columnHeaderHeight,
-        width: IrisGridMetricCalculator.ADVANCED_FILTER_MENU_ANCHOR_WIDTH,
-        height: theme.filterBarHeight,
-      };
     }
 
     return {

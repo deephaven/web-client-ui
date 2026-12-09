@@ -476,6 +476,7 @@ describe('IrisGridMetricCalculator', () => {
   describe('getAdvancedFilterMenuCoordinates', () => {
     const metrics = createMockProxy<GridMetrics>({
       gridX: 10,
+      gridY: 90,
       columnHeaderHeight: 60,
       allColumnXs: new Map([
         [0, 100],
@@ -507,17 +508,54 @@ describe('IrisGridMetricCalculator', () => {
           metrics
         )
       ).toBeNull();
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          index,
+          makeState(false),
+          metrics
+        )
+      ).toBeNull();
     });
 
-    it('anchors to the right edge of the filter bar cell when the filter bar is shown', () => {
+    it('anchors to the advanced filter button when the filter bar is shown', () => {
       expect(
         calculator.getAdvancedFilterMenuCoordinates(0, makeState(true), metrics)
       ).toEqual({
-        x: 240, // gridX (10) + columnX (100) + columnWidth (150) - 20
-        y: 60,
-        width: 20,
-        height: 30,
+        x: 236, // gridX (10) + columnX (100) + filter box width (151) - 25
+        y: 62, // gridY (90) - filterBarHeight (30) + 2
+        width: 21,
+        height: 23,
       });
+    });
+
+    it('follows plugin filter input placement for columns the base does not handle', () => {
+      jest
+        .spyOn(calculator, 'getFilterInputCoordinates')
+        .mockImplementation((index, ...args) =>
+          index === -1
+            ? { x: 400, y: 30, width: 80, height: 29 }
+            : IrisGridMetricCalculator.prototype.getFilterInputCoordinates.call(
+                calculator,
+                index,
+                ...args
+              )
+        );
+
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          -1,
+          makeState(true),
+          metrics
+        )
+      ).toEqual({ x: 455, y: 32, width: 21, height: 23 });
+      // Header anchoring for special columns is still left to plugins
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          -1,
+          makeState(false),
+          metrics
+        )
+      ).toBeNull();
     });
 
     it('anchors to the column header when the filter bar is hidden', () => {
