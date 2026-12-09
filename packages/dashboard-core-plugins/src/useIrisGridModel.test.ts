@@ -251,6 +251,28 @@ describe('model lifecycle', () => {
     expect(model.close).toHaveBeenCalledTimes(1);
   });
 
+  it('closes a model whose state update has not committed at unmount', async () => {
+    const model = makeModel();
+    let resolveModel: (m: IrisGridModel) => void = () => undefined;
+    mockMakeModel.mockReturnValueOnce(
+      new Promise<IrisGridModel>(resolve => {
+        resolveModel = resolve;
+      })
+    );
+    const fetch = jest.fn(() => Promise.resolve(makeTable()));
+    const { unmount } = renderHook(() => useIrisGridModel(fetch));
+    await waitFor(() => expect(mockMakeModel).toHaveBeenCalled());
+    // Let the load resume and queue its state update without letting React
+    // commit it, so the model never reaches the hook's effects.
+    resolveModel(model);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(model.addEventListener).not.toHaveBeenCalled();
+    unmount();
+    expect(model.close).toHaveBeenCalledTimes(1);
+  });
+
   it('closes a reloaded model that resolves after unmount', async () => {
     const model1 = makeModel();
     const model2 = makeModel();

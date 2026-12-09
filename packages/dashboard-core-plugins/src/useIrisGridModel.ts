@@ -31,6 +31,16 @@ export type IrisGridModelFetchResult = (
   reload: () => void;
 };
 
+/** Closes `model` if `ownedModels` still holds it, so it is closed at most once. */
+function releaseModel(
+  ownedModels: Set<IrisGridModel>,
+  model: IrisGridModel
+): void {
+  if (ownedModels.delete(model)) {
+    model.close();
+  }
+}
+
 /** Pass in a table `fetch` function, will load the model and handle any errors */
 export function useIrisGridModel(
   fetch: IrisGridModelFetch,
@@ -44,6 +54,14 @@ export function useIrisGridModel(
   // Incremented on every load and on unmount, so a load that settles after
   // being superseded knows to close its model instead of using it.
   const loadIdRef = useRef(0);
+
+  // Models this hook acquired and has not yet closed. A model is removed when
+  // it is closed or disconnects, so nothing is closed twice.
+  const ownedModelsRef = useRef(new Set<IrisGridModel>());
+
+  // The latest acquired model until its effect runs. It may never commit if a
+  // newer model replaces it or the hook unmounts first.
+  const pendingModelRef = useRef<IrisGridModel>();
 
   const makeModel = useCallback(async () => {
     const table = await fetch();
@@ -80,6 +98,12 @@ export function useIrisGridModel(
         newModel.close();
         return;
       }
+      const pendingModel = pendingModelRef.current;
+      if (pendingModel != null && pendingModel !== newModel) {
+        releaseModel(ownedModelsRef.current, pendingModel);
+      }
+      ownedModelsRef.current.add(newModel);
+      pendingModelRef.current = newModel;
       setModel(newModel);
     } catch (e) {
       if (loadId !== loadIdRef.current) {
@@ -97,22 +121,32 @@ export function useIrisGridModel(
     };
   }, [loadModel]);
 
+  useEffect(function closeOwnedModelsOnUnmount() {
+    const ownedModels = ownedModelsRef.current;
+    return () => {
+      ownedModels.forEach(ownedModel => releaseModel(ownedModels, ownedModel));
+    };
+  }, []);
+
   useEffect(
     function manageModel() {
       if (!model) {
         return;
       }
 
-      let isDisconnected = false;
+      if (pendingModelRef.current === model) {
+        pendingModelRef.current = undefined;
+      }
+      const ownedModels = ownedModelsRef.current;
 
       // If the table inside a widget is disconnected, then don't bother trying to listen to reconnect, just close it and show a message
       // Widget closes the table already when it is disconnected, so no need to close it again
-      function handleDisconnect() {
-        isDisconnected = true;
+      const handleDisconnect = () => {
+        ownedModels.delete(model);
         setError(new Error('Table disconnected'));
         setModel(undefined);
         setIsLoading(false);
-      }
+      };
 
       model.addEventListener(IrisGridModel.EVENT.DISCONNECT, handleDisconnect);
 
@@ -121,11 +155,9 @@ export function useIrisGridModel(
           IrisGridModel.EVENT.DISCONNECT,
           handleDisconnect
         );
-        // This hook owns the model: close it when it is replaced or the hook
-        // unmounts so its table's server export is released.
-        if (!isDisconnected) {
-          model.close();
-        }
+        // Close the model when it is replaced or the hook unmounts so its
+        // table's server export is released.
+        releaseModel(ownedModels, model);
       };
     },
     [model]
