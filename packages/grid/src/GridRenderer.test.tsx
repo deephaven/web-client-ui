@@ -567,3 +567,43 @@ describe('drawColumnHeaders', () => {
     ).not.toThrow();
   });
 });
+
+describe('drawSelectedRanges', () => {
+  function drawEmptySelection(
+    selectionMode: GridRenderState['selectionMode'],
+    isEditable = true
+  ): jest.SpyInstance {
+    const renderer = new GridRenderer();
+    const drawActiveCell = jest
+      .spyOn(renderer, 'drawActiveCell')
+      .mockImplementation(() => undefined);
+    const model = new MockGridModel({ isEditable }) as GridModel;
+    const renderState = {
+      ...makeMockGridRenderState({ model }),
+      selection: RangedSelection.empty(() => model).withCursor(1, 2),
+      selectionMode,
+    };
+    renderer.drawSelectedRanges(renderState.context, renderState);
+    return drawActiveCell;
+  }
+
+  it('shows the cell that typing edits with selection mode none', () => {
+    expect(drawEmptySelection('none')).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      2,
+      1
+    );
+  });
+
+  it.each(['multiple', 'single', undefined] as const)(
+    'shows no active cell without a selection with selection mode %s',
+    selectionMode => {
+      expect(drawEmptySelection(selectionMode)).not.toHaveBeenCalled();
+    }
+  );
+
+  it('shows no active cell when the model is not editable', () => {
+    expect(drawEmptySelection('none', false)).not.toHaveBeenCalled();
+  });
+});
