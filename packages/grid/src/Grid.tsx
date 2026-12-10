@@ -1559,7 +1559,9 @@ class Grid extends PureComponent<GridProps, GridState> {
     const { column, row } = next;
     if (column == null || row == null) return;
     const { selectionMode } = this.props;
-    if (selection.isCellSelected(column, row) || selectionMode === 'none') {
+    if (selectionMode === 'none') {
+      this.setCursor(row, column);
+    } else if (selection.isCellSelected(column, row)) {
       this.setState(state => ({
         selection: state.selection.withCursor(row, column),
       }));
@@ -1646,12 +1648,16 @@ class Grid extends PureComponent<GridProps, GridState> {
       }));
       return;
     }
+    const { theme } = this.props;
     this.setState(state => {
       const { cursorColumn } = state.selection;
+      // Single selection without whole rows allows only one cell
+      const range =
+        selectionMode === 'single' && theme.autoSelectRow !== true
+          ? GridRange.makeCell(cursorColumn ?? 0, focusedRow)
+          : new GridRange(null, focusedRow, null, focusedRow);
       const newSel = state.selection
-        .withCommittedRanges([
-          new GridRange(null, focusedRow, null, focusedRow),
-        ])
+        .withCommittedRanges([range])
         .withCursor(focusedRow, cursorColumn)
         .withSelectionEnd(focusedRow, cursorColumn);
       return {
@@ -1873,7 +1879,10 @@ class Grid extends PureComponent<GridProps, GridState> {
               (range.startRow ?? 0) + tableHeight - 1
             )
         );
-        this.setSelectedRanges(ranges);
+        const { selectionMode } = this.props;
+        if (selectionMode === 'multiple') {
+          this.setSelectedRanges(ranges);
+        }
       }
 
       const edits: EditOperation[] = [];
