@@ -9,9 +9,8 @@ import {
 import os from 'node:os';
 import {
   type ColumnRef,
-  getCellBackgroundColor,
+  getColumnCellBackgroundColors,
   getGridDescription,
-  getVisibleRows,
 } from '@deephaven/playwright-grid';
 
 export const HIDE_FROM_E2E_TESTS_CLASS = 'hide-from-e2e-tests';
@@ -385,11 +384,7 @@ export async function getColumnBackgroundColors(
   grid: Locator,
   column: ColumnRef
 ): Promise<Map<number, string>> {
-  const rows = await getVisibleRows(grid);
-  const colors = await Promise.all(
-    rows.map(row => getCellBackgroundColor(grid, column, row))
-  );
-  return new Map(rows.map((row, i) => [row, colors[i]]));
+  return getColumnCellBackgroundColors(grid, column);
 }
 
 /**
