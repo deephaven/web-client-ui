@@ -1831,7 +1831,8 @@ class Grid extends PureComponent<GridProps, GridState> {
    * Paste a value with the current selection
    * It first needs to validate that the pasted table is valid for the given selection.
    * Also may update selection if single cells are selected and a table is pasted.
-   * With selection mode `none`, pastes at the cursor instead, like typing does.
+   * With selection mode `none`, pastes at the cursor instead, like typing does:
+   * a single value fills the cursor cell and a block starts there.
    * @param value Table or a string that is being pasted
    */
   async pasteValue(value: string[][] | string): Promise<void> {
