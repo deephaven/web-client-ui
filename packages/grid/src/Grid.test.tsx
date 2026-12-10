@@ -1209,6 +1209,24 @@ describe('selection mode', () => {
       expectRanges(component, [new GridRange(4, 6, 4, 6)]);
     });
 
+    it('replaces a larger programmatic selection with Tab and Enter', () => {
+      const component = makeComponent();
+      act(() => component.setSelectedRanges([new GridRange(0, 0, 1, 1)]));
+      keyDown('Tab', component);
+      expectRanges(component, [new GridRange(1, 0, 1, 0)]);
+      keyDown('Enter', component);
+      expect(component.state.selection.ranges).toHaveLength(1);
+      expect(GridRange.cellCount(component.state.selection.ranges)).toBe(1);
+    });
+
+    it('moves along a selected row with Tab when whole rows are selected', () => {
+      const component = makeComponent(rowTheme);
+      mouseClick(3, 5, component);
+      keyDown('Tab', component);
+      expectCursor(component, 4, 5);
+      expectRanges(component, [new GridRange(null, 5, null, 5)]);
+    });
+
     it('expands a tree row by clicking and selects only that cell', () => {
       const model = new MockTreeGridModel();
       const component = makeGridComponent(model, defaultTheme, {

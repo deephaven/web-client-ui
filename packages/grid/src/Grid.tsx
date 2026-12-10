@@ -1548,7 +1548,8 @@ class Grid extends PureComponent<GridProps, GridState> {
    * When the resulting cursor falls outside the current selection (e.g.
    * from an initial empty state), installs a fresh single-cell selection.
    * With selection mode `none` the user did not make the selection, so the
-   * cursor moves through the whole grid instead.
+   * cursor moves through the whole grid instead. With `single`, every move
+   * replaces the selection, so a larger programmatic selection collapses.
    */
   handleKeyAdvanceCursor(direction: SELECTION_DIRECTION): void {
     const { selection } = this.state;
@@ -1565,7 +1566,10 @@ class Grid extends PureComponent<GridProps, GridState> {
     if (column == null || row == null) return;
     if (selectionMode === 'none') {
       this.setCursor(row, column);
-    } else if (selection.isCellSelected(column, row)) {
+    } else if (
+      selectionMode === 'multiple' &&
+      selection.isCellSelected(column, row)
+    ) {
       this.setState(state => ({
         selection: state.selection.withCursor(row, column),
       }));
