@@ -136,6 +136,8 @@ export type GestureMode = 'replace' | 'add' | 'extend' | 'maximize';
  *   `autoSelectColumn`. Every gesture replaces the selection.
  * - `none` — the user cannot change the selection. The cursor still moves so
  *   keyboard navigation scrolls.
+ *
+ * Matches the values of React Spectrum's `SelectionMode`.
  */
 export type SelectionMode = 'none' | 'single' | 'multiple';
 
