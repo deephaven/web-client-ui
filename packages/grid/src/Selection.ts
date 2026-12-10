@@ -129,6 +129,15 @@ export interface ProgrammaticSelection {
  */
 export type GestureMode = 'replace' | 'add' | 'extend' | 'maximize';
 
+/**
+ * How much the user can select:
+ * - `multiple` — any number of cells, rows or columns.
+ * - `single` — one cell, or one row or column with `autoSelectRow` or
+ *   `autoSelectColumn`. Every gesture replaces the selection.
+ * - `none` — nothing. The cursor still moves so keyboard navigation scrolls.
+ */
+export type SelectionMode = 'none' | 'single' | 'multiple';
+
 /** Options for `MouseSelection.withGestureExtend`. */
 export type GestureExtendOptions = {
   /** How the current selection should be combined with the incoming cursor. */

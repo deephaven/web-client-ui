@@ -47,6 +47,7 @@ import {
   isDeletableGridModel,
   isExpandableColumnGridModel,
   type Selection,
+  type SelectionMode,
   RangedSelection,
 } from '@deephaven/grid';
 import {
@@ -388,6 +389,9 @@ export interface IrisGridProps {
   renderer?: IrisGridRenderer;
 
   density?: 'compact' | 'regular' | 'spacious';
+
+  // How much the user can select. Defaults to 'multiple'.
+  selectionMode?: SelectionMode;
 
   getMetricCalculator: GetMetricCalculatorType;
 }
@@ -5160,6 +5164,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       canDownloadCsv,
       onCreateChart,
       transformTableOptions,
+      selectionMode,
     } = this.props;
     const { cellInputRendererRegistry } = this.context;
     const {
@@ -5771,6 +5776,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
             onSelectionChange={this.handleGridSelectionChange}
             onMovedColumnsChanged={this.handleMovedColumnsChanged}
             renderer={this.renderer}
+            selectionMode={selectionMode}
             cellInputRendererRegistry={
               cellInputRendererRegistry ?? DEFAULT_REGISTRY
             }

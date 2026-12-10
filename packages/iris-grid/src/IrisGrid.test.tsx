@@ -78,6 +78,14 @@ it('renders without crashing', () => {
   makeComponent();
 });
 
+it('passes the selection mode to the grid', () => {
+  expect(makeComponent().grid?.props.selectionMode).toBe('multiple');
+  expect(
+    makeComponent(undefined, undefined, { selectionMode: 'single' }).grid?.props
+      .selectionMode
+  ).toBe('single');
+});
+
 describe('canRollback', () => {
   it('returns true when lastLoadedConfig is set', () => {
     const component = makeComponent();

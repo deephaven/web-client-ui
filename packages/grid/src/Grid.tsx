@@ -79,7 +79,9 @@ import {
   type GestureMode,
   type GetModel,
   type Selection,
+  type SelectionMode,
 } from './Selection';
+import { gestureModeForSelectionMode } from './GridSelectionUtils';
 import {
   RangedSelection,
   assertIsRangedSelection,
@@ -180,6 +182,10 @@ export type GridProps = typeof Grid.defaultProps & {
   // Uses a `GetModel` closure (not a direct `model` reference) so Selections
   // always read the current `props.model` even after prop updates.
   createEmptySelection?: (getModel: GetModel) => Selection;
+
+  // How much the user can select with the mouse and keyboard. Defaults to 'multiple'.
+  // Does not limit selections set programmatically, such as with setSelection.
+  selectionMode?: SelectionMode;
 
   // Initial state of moved columns or rows
   movedColumns?: readonly MoveOperation[];
@@ -361,6 +367,7 @@ class Grid extends PureComponent<GridProps, GridState> {
     createEmptySelection: RangedSelection.empty as (
       getModel: GetModel
     ) => Selection,
+    selectionMode: 'multiple' as SelectionMode,
   };
 
   // use same constant as chrome source for windows
@@ -1315,6 +1322,16 @@ class Grid extends PureComponent<GridProps, GridState> {
   }
 
   /**
+   * Gets the gesture the selection mode allows in place of `mode`.
+   * @param mode The gesture derived from the modifier keys
+   * @returns The gesture to apply, or null if the user cannot select
+   */
+  private getAllowedGestureMode(mode: GestureMode): GestureMode | null {
+    const { selectionMode } = this.props;
+    return gestureModeForSelectionMode(mode, selectionMode);
+  }
+
+  /**
    * Extend + commit a gesture at `cursor` and return the resulting partial
    * state. Shared by mouse click-and-release and keyboard commits.
    *
@@ -1381,11 +1398,15 @@ class Grid extends PureComponent<GridProps, GridState> {
     cursor: { row: GridRangeIndex; column: GridRangeIndex },
     mode: GestureMode
   ): void {
+    const gestureMode = this.getAllowedGestureMode(mode);
+    if (gestureMode == null) return;
     this.setState(state => ({
       // Defer settle to mouse-up so a drag can grow the last range before
       // deselect / hole-punch / consolidation runs.
-      ...this.applyGestureAt(state.selection, cursor, mode, { settle: false }),
-      gestureMode: mode,
+      ...this.applyGestureAt(state.selection, cursor, gestureMode, {
+        settle: false,
+      }),
+      gestureMode,
     }));
   }
 
@@ -1397,7 +1418,9 @@ class Grid extends PureComponent<GridProps, GridState> {
     row: GridRangeIndex;
     column: GridRangeIndex;
   }): void {
-    const { theme } = this.props;
+    const { selectionMode, theme } = this.props;
+    // Dragging grows the selection, which only multiple selection allows
+    if (selectionMode !== 'multiple') return;
     this.setState(state => {
       // Additive gestures (ctrl+click, ctrl+shift+click) grow the last range
       // via `maximize` so the prior committed selection survives the drag.
@@ -1465,13 +1488,22 @@ class Grid extends PureComponent<GridProps, GridState> {
     opts: { keepCursorInView?: boolean } = {}
   ): void {
     const { keepCursorInView = true } = opts;
-    const moveCursor = mode === 'replace';
-    this.setState(state =>
-      this.applyGestureAt(state.selection, cursor, mode, {
-        moveCursor,
-        allowDeselect: false,
-      })
-    );
+    const gestureMode = this.getAllowedGestureMode(mode);
+    if (gestureMode == null) {
+      this.setState(state => ({
+        selection: state.selection
+          .withCursor(cursor.row, cursor.column)
+          .withSelectionEnd(cursor.row, cursor.column),
+      }));
+    } else {
+      const moveCursor = gestureMode === 'replace';
+      this.setState(state =>
+        this.applyGestureAt(state.selection, cursor, gestureMode, {
+          moveCursor,
+          allowDeselect: false,
+        })
+      );
+    }
     if (keepCursorInView && cursor.column != null && cursor.row != null) {
       this.moveViewToCell(cursor.column, cursor.row);
     }
@@ -1512,7 +1544,10 @@ class Grid extends PureComponent<GridProps, GridState> {
 
     const { column, row } = next;
     if (column == null || row == null) return;
-    if (selection.isCellSelected(column, row)) {
+    if (
+      selection.isCellSelected(column, row) ||
+      this.getAllowedGestureMode('replace') == null
+    ) {
       this.setState(state => ({
         selection: state.selection.withCursor(row, column),
       }));
@@ -1611,9 +1646,11 @@ class Grid extends PureComponent<GridProps, GridState> {
   }
 
   /**
-   * Set the selection to the entire grid
+   * Set the selection to the entire grid. Does nothing unless the selection mode is 'multiple'.
    */
   selectAll(): void {
+    const { selectionMode } = this.props;
+    if (selectionMode !== 'multiple') return;
     this.setState(state => {
       const newSelection = state.selection.selectAll();
       return {

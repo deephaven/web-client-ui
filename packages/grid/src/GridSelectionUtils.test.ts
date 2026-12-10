@@ -4,6 +4,7 @@ import type { GetModel, GestureExtendOptions } from './Selection';
 import {
   computeGestureExtend,
   cursorLandingCellForRanges,
+  gestureModeForSelectionMode,
   gestureModeFromModifiers,
   nextCursorInRanges,
   withCommittedCursor,
@@ -33,6 +34,31 @@ function extendOpts(
     ...overrides,
   };
 }
+
+// ─── gestureModeForSelectionMode ─────────────────────────────────────────────
+
+describe('gestureModeForSelectionMode', () => {
+  it.each(['replace', 'add', 'extend', 'maximize'] as const)(
+    'keeps `%s` with multiple selection',
+    mode => {
+      expect(gestureModeForSelectionMode(mode, 'multiple')).toBe(mode);
+    }
+  );
+
+  it.each(['replace', 'add', 'extend', 'maximize'] as const)(
+    'replaces `%s` with single selection',
+    mode => {
+      expect(gestureModeForSelectionMode(mode, 'single')).toBe('replace');
+    }
+  );
+
+  it.each(['replace', 'add', 'extend', 'maximize'] as const)(
+    'allows no gesture for `%s` with no selection',
+    mode => {
+      expect(gestureModeForSelectionMode(mode, 'none')).toBeNull();
+    }
+  );
+});
 
 // ─── gestureModeFromModifiers ────────────────────────────────────────────────
 
