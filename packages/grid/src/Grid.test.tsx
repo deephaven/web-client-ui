@@ -945,6 +945,14 @@ describe('selection mode', () => {
       expectRanges(component, []);
     });
 
+    it('moves the cursor and selection end together with Enter', () => {
+      const component = makeComponentWithSelection();
+      keyDown('Enter', component);
+      expect(component.state.selection.cursorRow).toBe(2);
+      expect(component.state.selection.selectionEndRow).toBe(2);
+      expectRanges(component, [new GridRange(1, 1, 1, 1)]);
+    });
+
     it('still allows setting the selection programmatically', () => {
       const component = makeComponent();
       act(() => component.setSelectedRanges([new GridRange(1, 1, 2, 2)]));
@@ -1123,13 +1131,41 @@ describe('selection mode', () => {
       expect(model.isRowExpanded(2)).toBe(true);
     });
 
-    it('goes to a row by selecting only that row', () => {
-      const component = makeComponent();
+    it.each([
+      ['one cell', defaultTheme, new GridRange(3, 500, 3, 500)],
+      [
+        'the row with autoSelectRow',
+        rowTheme,
+        new GridRange(null, 500, null, 500),
+      ],
+    ])('goes to a row by selecting %s', (_, theme, range) => {
+      const component = makeComponent(theme);
       // setFocusRow needs the metrics from a previous draw
       mouseClick(3, 5, component);
       act(() => component.setFocusRow(500));
       expect(component.state.top).toBeGreaterThan(0);
-      expectRanges(component, [new GridRange(null, 500, null, 500)]);
+      expectRanges(component, [range]);
+    });
+
+    it('pastes a block without growing the selection', async () => {
+      const model = new MockGridModel({ isEditable: true });
+      model.setValues = jest.fn();
+      const component = makeGridComponent(model, defaultTheme, {
+        selectionMode: 'single',
+      });
+      mouseClick(3, 5, component);
+      await act(() =>
+        component.pasteValue([
+          ['a', 'b'],
+          ['c', 'd'],
+        ])
+      );
+      expect(model.setValues).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ column: 4, row: 6, text: 'd' }),
+        ])
+      );
+      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
     });
   });
 });
