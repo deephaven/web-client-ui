@@ -134,7 +134,8 @@ export type GestureMode = 'replace' | 'add' | 'extend' | 'maximize';
  * - `multiple` — any number of cells, rows or columns.
  * - `single` — one cell, or one row or column with `autoSelectRow` or
  *   `autoSelectColumn`. Every gesture replaces the selection.
- * - `none` — nothing. The cursor still moves so keyboard navigation scrolls.
+ * - `none` — the user cannot change the selection. The cursor still moves so
+ *   keyboard navigation scrolls.
  */
 export type SelectionMode = 'none' | 'single' | 'multiple';
 

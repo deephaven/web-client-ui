@@ -93,7 +93,12 @@ class SelectionKeyHandler extends KeyHandler {
         return true;
       }
       case 'Escape':
-        if (grid.state.selection.isEmpty()) return false;
+        if (
+          grid.state.selection.isEmpty() ||
+          grid.props.selectionMode === 'none'
+        ) {
+          return false;
+        }
         grid.clearSelectedRanges();
         // consume the event, and stop propagation only if there were selected ranges to clear
         return { preventDefault: false, stopPropagation: true };

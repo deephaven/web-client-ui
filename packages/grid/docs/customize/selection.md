@@ -12,3 +12,22 @@ function Example() {
   return <Grid model={model} theme={theme} />;
 }
 ```
+
+## Limit how much the user can select
+
+Set the `selectionMode` prop to limit selection by mouse and keyboard:
+
+- `multiple` (default) allows any number of cells, rows or columns.
+- `single` allows one cell, or one row or column with `autoSelectRow` or `autoSelectColumn`. Every click or key press replaces the selection.
+- `none` stops the user from changing the selection. The arrow keys still move the cursor and scroll the grid.
+
+The mode does not limit selections set in code with `setSelection` or `setSelectedRanges`, and changing the mode does not change the current selection.
+
+```jsx live
+function Example() {
+  const model = useMemo(() => new MockGridModel(), []);
+  const theme = useMemo(() => ({ autoSelectRow: true }), []);
+
+  return <Grid model={model} theme={theme} selectionMode="single" />;
+}
+```
