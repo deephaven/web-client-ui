@@ -967,13 +967,94 @@ describe('selection mode', () => {
       expectRanges(component, [new GridRange(1, 1, 1, 1)]);
     });
 
-    it('expands a tree row without selecting it', () => {
-      const model = new MockTreeGridModel();
-      const component = makeComponent(model);
-      act(() => component.toggleRowExpanded(2));
-      expect(model.isRowExpanded(2)).toBe(true);
-      expect(component.state.selection.cursorRow).toBe(2);
-      expectRanges(component, []);
+    describe('other interactions still work', () => {
+      function clickTreeBox(row: VisibleIndex, component: Grid) {
+        const args = { clientX: getClientX(0), clientY: getClientY(row) };
+        fireEvent.mouseDown(component.canvas!, args);
+        fireEvent.mouseUp(component.canvas!, args);
+        fireEvent.click(component.canvas!, args);
+      }
+
+      it('expands a tree row by clicking without selecting it', () => {
+        const model = new MockTreeGridModel();
+        const component = makeComponent(model);
+        clickTreeBox(2, component);
+        expect(model.isRowExpanded(2)).toBe(true);
+        clickTreeBox(2, component);
+        expect(model.isRowExpanded(2)).toBe(false);
+        expectRanges(component, []);
+      });
+
+      it('expands the tree row under the cursor with Enter and Space', () => {
+        const model = new MockTreeGridModel();
+        const component = makeComponent(model);
+        arrowDown(component);
+        arrowDown(component);
+        keyDown('Enter', component);
+        expect(model.isRowExpanded(1)).toBe(true);
+        keyDown(' ', component);
+        expect(model.isRowExpanded(1)).toBe(false);
+        expectRanges(component, []);
+      });
+
+      it('expands from any column when whole rows are selected', () => {
+        const model = new MockTreeGridModel();
+        const component = makeGridComponent(model, rowTheme, {
+          selectionMode: 'none',
+        });
+        mouseClick(3, 2, component);
+        keyDown('Enter', component);
+        expect(model.isRowExpanded(2)).toBe(true);
+        expectRanges(component, []);
+      });
+
+      it('goes to a row by scrolling to it without selecting it', () => {
+        const component = makeComponent();
+        // setFocusRow needs the metrics from a previous draw
+        mouseClick(3, 5, component);
+        act(() => component.setFocusRow(500));
+        expect(component.state.top).toBeGreaterThan(0);
+        expect(component.state.selection.cursorRow).toBe(500);
+        expectRanges(component, []);
+      });
+
+      it('resizes columns', () => {
+        const theme = { ...defaultTheme, allowColumnResize: true };
+        const component = makeGridComponent(new MockGridModel(), theme, {
+          selectionMode: 'none',
+        });
+        const separatorX = theme.rowHeaderWidth + theme.columnWidth - 2;
+        const headerY = Math.floor(theme.columnHeaderHeight / 2);
+        const initialWidth = component.metrics?.visibleColumnWidths.get(0);
+        mouseDown(0, 0, component, {}, separatorX, headerY);
+        fireEvent.mouseMove(component.canvas!, {
+          clientX: separatorX + 20,
+          clientY: headerY,
+        });
+        expect(component.metrics?.visibleColumnWidths.get(0)).toBeGreaterThan(
+          initialWidth ?? 0
+        );
+      });
+
+      it('edits the clicked cell', () => {
+        const model = new MockGridModel({ isEditable: true });
+        const component = makeComponent(model);
+        mouseClick(3, 5, component);
+        keyDown('x', component);
+        expect(component.state.editingCell).toEqual(
+          expect.objectContaining({ column: 3, row: 5 })
+        );
+        expectRanges(component, []);
+      });
+
+      it('edits on double click', () => {
+        const model = new MockGridModel({ isEditable: true });
+        const component = makeComponent(model);
+        mouseDoubleClick(3, 5, component);
+        expect(component.state.editingCell).toEqual(
+          expect.objectContaining({ column: 3, row: 5 })
+        );
+      });
     });
   });
 
@@ -1028,6 +1109,27 @@ describe('selection mode', () => {
       mouseClick(3, 5, component);
       keyDown('a', component, { ctrlKey: true });
       expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+    });
+
+    it('expands a tree row with Space on the selected cell', () => {
+      const model = new MockTreeGridModel();
+      const component = makeGridComponent(model, defaultTheme, {
+        selectionMode: 'single',
+      });
+      // Clicking the first column expands the row, so select it with the keyboard
+      mouseClick(1, 2, component);
+      arrowLeft(component);
+      keyDown(' ', component);
+      expect(model.isRowExpanded(2)).toBe(true);
+    });
+
+    it('goes to a row by selecting only that row', () => {
+      const component = makeComponent();
+      // setFocusRow needs the metrics from a previous draw
+      mouseClick(3, 5, component);
+      act(() => component.setFocusRow(500));
+      expect(component.state.top).toBeGreaterThan(0);
+      expectRanges(component, [new GridRange(null, 500, null, 500)]);
     });
   });
 });
