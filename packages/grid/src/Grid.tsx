@@ -2675,7 +2675,7 @@ class Grid extends PureComponent<GridProps, GridState> {
       mouseY,
       selection,
     } = this.state;
-    const { model, stateOverride } = this.props;
+    const { model, selectionMode, stateOverride } = this.props;
     const { metrics } = this;
     const context = this.canvasContext;
     const theme = this.getTheme();
@@ -2694,6 +2694,7 @@ class Grid extends PureComponent<GridProps, GridState> {
       mouseX,
       mouseY,
       selection,
+      selectionMode,
       draggingColumn,
       draggingColumnSeparator,
       draggingRow,
