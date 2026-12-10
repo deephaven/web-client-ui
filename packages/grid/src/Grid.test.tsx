@@ -9,6 +9,7 @@ import GridRenderer from './GridRenderer';
 import GridTheme, { type GridTheme as GridThemeType } from './GridTheme';
 import GridUtils from './GridUtils';
 import MockGridModel from './MockGridModel';
+import MockTreeGridModel from './MockTreeGridModel';
 import MockGridData from './MockGridData';
 import { type GridMetrics, type VisibleIndex } from './GridMetrics';
 import type GridModel from './GridModel';
@@ -895,10 +896,16 @@ describe('selection mode', () => {
   }
 
   describe('none', () => {
-    function makeComponent() {
-      return makeGridComponent(undefined, defaultTheme, {
+    function makeComponent(model?: GridModel) {
+      return makeGridComponent(model, defaultTheme, {
         selectionMode: 'none',
       });
+    }
+
+    function makeComponentWithSelection() {
+      const component = makeComponent();
+      act(() => component.setSelectedRanges([new GridRange(1, 1, 1, 1)]));
+      return component;
     }
 
     it.each([
@@ -942,6 +949,31 @@ describe('selection mode', () => {
       const component = makeComponent();
       act(() => component.setSelectedRanges([new GridRange(1, 1, 2, 2)]));
       expectRanges(component, [new GridRange(1, 1, 2, 2)]);
+    });
+
+    it('moves the cursor to the clicked cell', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      expect(component.state.selection.cursorRow).toBe(5);
+      expect(component.state.selection.cursorColumn).toBe(3);
+    });
+
+    it.each([
+      ['clicking the selected cell', (c: Grid) => mouseClick(1, 1, c)],
+      ['pressing Escape', (c: Grid) => keyDown('Escape', c)],
+    ])('does not clear a programmatic selection by %s', (_, action) => {
+      const component = makeComponentWithSelection();
+      action(component);
+      expectRanges(component, [new GridRange(1, 1, 1, 1)]);
+    });
+
+    it('expands a tree row without selecting it', () => {
+      const model = new MockTreeGridModel();
+      const component = makeComponent(model);
+      act(() => component.toggleRowExpanded(2));
+      expect(model.isRowExpanded(2)).toBe(true);
+      expect(component.state.selection.cursorRow).toBe(2);
+      expectRanges(component, []);
     });
   });
 
