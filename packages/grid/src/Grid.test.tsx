@@ -1336,6 +1336,11 @@ describe('selection mode', () => {
         rowTheme,
         new GridRange(null, 500, null, 500),
       ],
+      [
+        'the column with autoSelectColumn, like a click',
+        { ...defaultTheme, autoSelectColumn: true },
+        new GridRange(3, null, 3, null),
+      ],
     ])('goes to a row by selecting %s', (_, theme, range) => {
       const component = makeComponent(theme);
       // setFocusRow needs the metrics from a previous draw

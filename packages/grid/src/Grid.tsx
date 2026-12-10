@@ -1645,27 +1645,37 @@ class Grid extends PureComponent<GridProps, GridState> {
       focusedRow + 1,
       halfViewportHeight
     );
-    const { selectionMode, theme } = this.props;
+    const { selectionMode } = this.props;
     this.setState(state => {
       const { cursorColumn } = state.selection;
-      // Single selection without whole rows allows only one cell
-      const isCell = selectionMode === 'single' && theme.autoSelectRow !== true;
+      const top = Math.min(lastTop, newTop);
+      if (selectionMode === 'single') {
+        // Select what clicking the cell would, which depends on the theme
+        return {
+          top,
+          isStuckToBottom: false,
+          ...this.applyGestureAt(
+            state.selection,
+            { column: cursorColumn ?? 0, row: focusedRow },
+            'replace',
+            { allowDeselect: false }
+          ),
+        };
+      }
       const isCommitted = selectionMode !== 'none';
       // Without a selection, Tab and Enter need a whole cursor to move from
-      const column = isCell || !isCommitted ? cursorColumn ?? 0 : cursorColumn;
+      const column = isCommitted ? cursorColumn : cursorColumn ?? 0;
       let newSel = state.selection;
       if (isCommitted) {
         newSel = newSel.withCommittedRanges([
-          isCell
-            ? GridRange.makeCell(column, focusedRow)
-            : new GridRange(null, focusedRow, null, focusedRow),
+          new GridRange(null, focusedRow, null, focusedRow),
         ]);
       }
       newSel = newSel
         .withCursor(focusedRow, column)
         .withSelectionEnd(focusedRow, column);
       return {
-        top: Math.min(lastTop, newTop),
+        top,
         selection: newSel,
         lastSelection: isCommitted ? newSel : state.lastSelection,
         selectedRanges: isCommitted
