@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Flex, Radio, RadioGroup, Switch, View } from '@deephaven/components';
+import { Flex, Radio, RadioGroup, Switch } from '@deephaven/components';
 import {
   Grid,
   type GridThemeType,
@@ -17,7 +17,7 @@ function SelectionModeExample(): JSX.Element {
   );
 
   return (
-    <Flex direction="column" gap="size-100" width="100%">
+    <Flex direction="column" gap="size-100" width="100%" height="100%">
       <Flex gap="size-300" alignItems="end">
         <RadioGroup
           label="Selection mode"
@@ -33,9 +33,7 @@ function SelectionModeExample(): JSX.Element {
           Select whole rows
         </Switch>
       </Flex>
-      <View flexGrow={1} position="relative">
-        <Grid model={model} theme={theme} selectionMode={selectionMode} />
-      </View>
+      <Grid model={model} theme={theme} selectionMode={selectionMode} />
     </Flex>
   );
 }
