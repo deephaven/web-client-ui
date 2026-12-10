@@ -10,6 +10,7 @@ import GridTheme, { type GridTheme as GridThemeType } from './GridTheme';
 import GridUtils from './GridUtils';
 import MockGridModel from './MockGridModel';
 import MockTreeGridModel from './MockTreeGridModel';
+import { selectionToRanges } from './RangedSelection';
 import MockGridData from './MockGridData';
 import { type GridMetrics, type VisibleIndex } from './GridMetrics';
 import type GridModel from './GridModel';
@@ -35,7 +36,7 @@ function makeGridComponent(
   {
     onSelectionChanged = jest.fn(),
     selectionMode,
-  }: Pick<GridProps, 'onSelectionChanged' | 'selectionMode'> = {}
+  }: Partial<Pick<GridProps, 'onSelectionChanged' | 'selectionMode'>> = {}
 ): Grid {
   let ref: React.RefObject<Grid>;
   function GridWithRef() {
@@ -892,7 +893,7 @@ describe('selection mode', () => {
   const rowTheme = { ...defaultTheme, autoSelectRow: true };
 
   function expectRanges(component: Grid, ranges: GridRange[]) {
-    expect(component.state.selection.ranges).toEqual(ranges);
+    expect(selectionToRanges(component.state.selection)).toEqual(ranges);
   }
 
   function expectCursor(component: Grid, column: number, row: number) {
@@ -1228,8 +1229,9 @@ describe('selection mode', () => {
       keyDown('Tab', component);
       expectRanges(component, [new GridRange(1, 0, 1, 0)]);
       keyDown('Enter', component);
-      expect(component.state.selection.ranges).toHaveLength(1);
-      expect(GridRange.cellCount(component.state.selection.ranges)).toBe(1);
+      const ranges = selectionToRanges(component.state.selection);
+      expect(ranges).toHaveLength(1);
+      expect(GridRange.cellCount(ranges)).toBe(1);
     });
 
     it('moves along a selected row with Tab when whole rows are selected', () => {
