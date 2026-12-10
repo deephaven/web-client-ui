@@ -16,6 +16,7 @@ import TreeExample from './grid-examples/TreeExample';
 import AsyncExample from './grid-examples/AsyncExample';
 import DataBarExample from './grid-examples/DataBarExample';
 import PluginErrorExample from './grid-examples/PluginErrorExample';
+import SelectionModeExample from './grid-examples/SelectionModeExample';
 import SampleSection from './SampleSection';
 import { SAMPLE_SECTION_E2E_IGNORE } from './constants';
 
@@ -69,6 +70,14 @@ function Grids(): ReactElement {
           height={500}
         >
           <AsyncExample />
+        </SampleSection>
+        <h2 className="ui-title">Selection Mode</h2>
+        <SampleSection
+          name="grids-selection-mode"
+          component={Flex}
+          height={500}
+        >
+          <SelectionModeExample />
         </SampleSection>
         <h2 className="ui-title">Tree Grid</h2>
         <SampleSection name="grids-tree" component={Flex} height={500}>

@@ -37,6 +37,7 @@ const sampleSectionIds: string[] = [
   'sample-section-grids-data-bar',
   'sample-section-grids-quadrillion',
   'sample-section-grids-async',
+  'sample-section-grids-selection-mode',
   'sample-section-grids-tree',
   'sample-section-grids-iris',
   'sample-section-grids-iris-compact',

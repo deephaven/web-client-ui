@@ -31,9 +31,10 @@ jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(VIEW_SIZE);
 function makeGridComponent(
   model: GridModel = new MockGridModel(),
   theme: GridThemeType = defaultTheme,
-  { onSelectionChanged }: Pick<GridProps, 'onSelectionChanged'> = {
-    onSelectionChanged: jest.fn(),
-  }
+  {
+    onSelectionChanged = jest.fn(),
+    selectionMode,
+  }: Pick<GridProps, 'onSelectionChanged' | 'selectionMode'> = {}
 ): Grid {
   let ref: React.RefObject<Grid>;
   function GridWithRef() {
@@ -44,6 +45,7 @@ function makeGridComponent(
           model={model}
           theme={theme}
           onSelectionChanged={onSelectionChanged}
+          selectionMode={selectionMode}
           ref={ref}
         />
       </div>
@@ -883,6 +885,119 @@ it('auto selects the row with the autoselect row option set', () => {
   expect(component.state.selection.ranges[0]).toEqual(
     new GridRange(null, 0, null, 0)
   );
+});
+
+describe('selection mode', () => {
+  const rowTheme = { ...defaultTheme, autoSelectRow: true };
+
+  function expectRanges(component: Grid, ranges: GridRange[]) {
+    expect(component.state.selection.ranges).toEqual(ranges);
+  }
+
+  describe('none', () => {
+    function makeComponent() {
+      return makeGridComponent(undefined, defaultTheme, {
+        selectionMode: 'none',
+      });
+    }
+
+    it.each([
+      ['click', {}],
+      ['ctrl click', { ctrlKey: true }],
+      ['shift click', { shiftKey: true }],
+    ])('does not select on %s', (_, mouseArgs) => {
+      const component = makeComponent();
+      mouseClick(3, 5, component, mouseArgs);
+      expectRanges(component, []);
+    });
+
+    it('does not select by dragging, double clicking or right clicking', () => {
+      const component = makeComponent();
+      mouseDown(3, 5, component);
+      mouseMove(5, 7, component);
+      mouseUp(5, 7, component);
+      mouseDoubleClick(2, 2, component);
+      mouseRightClick(4, 4, component);
+      expectRanges(component, []);
+    });
+
+    it('moves the cursor with the keyboard without selecting', () => {
+      const component = makeComponent();
+      // The first arrow key puts the cursor in the top left cell
+      arrowDown(component);
+      arrowDown(component);
+      arrowDown(component, { shiftKey: true });
+      expect(component.state.selection.cursorRow).toBe(2);
+      expect(component.state.selection.selectionEndRow).toBe(2);
+      expectRanges(component, []);
+    });
+
+    it('does not select all', () => {
+      const component = makeComponent();
+      keyDown('a', component, { ctrlKey: true });
+      expectRanges(component, []);
+    });
+
+    it('still allows setting the selection programmatically', () => {
+      const component = makeComponent();
+      act(() => component.setSelectedRanges([new GridRange(1, 1, 2, 2)]));
+      expectRanges(component, [new GridRange(1, 1, 2, 2)]);
+    });
+  });
+
+  describe('single', () => {
+    function makeComponent(theme = defaultTheme) {
+      return makeGridComponent(undefined, theme, { selectionMode: 'single' });
+    }
+
+    it.each([
+      ['ctrl click', { ctrlKey: true }],
+      ['shift click', { shiftKey: true }],
+      ['ctrl shift click', { ctrlKey: true, shiftKey: true }],
+    ])('replaces the selection on %s', (_, mouseArgs) => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      mouseClick(6, 8, component, mouseArgs);
+      expectRanges(component, [new GridRange(6, 8, 6, 8)]);
+    });
+
+    it('selects one row with autoSelectRow', () => {
+      const component = makeComponent(rowTheme);
+      mouseClick(3, 5, component);
+      mouseClick(3, 8, component, { shiftKey: true });
+      expectRanges(component, [new GridRange(null, 8, null, 8)]);
+    });
+
+    it('deselects when clicking the selected cell', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      mouseClick(3, 5, component);
+      expectRanges(component, []);
+    });
+
+    it('does not grow the selection when dragging', () => {
+      const component = makeComponent();
+      mouseDown(3, 5, component);
+      mouseMove(5, 7, component);
+      mouseUp(5, 7, component);
+      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+    });
+
+    it('moves the selection with shift and arrow keys', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      arrowDown(component, { shiftKey: true });
+      expectRanges(component, [new GridRange(3, 6, 3, 6)]);
+      expect(component.state.selection.cursorRow).toBe(6);
+    });
+
+    it('does not select all', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      keyDown('a', component, { ctrlKey: true });
+      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+    });
+  });
 });
 
 describe('mac specific shortcut tests', () => {

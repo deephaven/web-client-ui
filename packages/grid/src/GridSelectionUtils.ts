@@ -7,6 +7,7 @@ import type {
   GestureExtendOptions,
   GestureMode,
   Selection,
+  SelectionMode,
 } from './Selection';
 
 /**
@@ -26,6 +27,23 @@ export function gestureModeFromModifiers(modifiers: {
   if (isShiftKey) return 'extend';
   if (isModifierKey) return 'add';
   return 'replace';
+}
+
+/**
+ * Maps a gesture to the gesture the selection mode allows. Single selection
+ * replaces the selection whatever modifiers are held, so a gesture can never
+ * leave more than one cell, row or column selected.
+ * @param mode The gesture derived from the modifier keys
+ * @param selectionMode The grid's selection mode
+ * @returns The gesture to apply, or null if the gesture cannot select anything
+ */
+export function gestureModeForSelectionMode(
+  mode: GestureMode,
+  selectionMode: SelectionMode
+): GestureMode | null {
+  if (selectionMode === 'none') return null;
+  if (selectionMode === 'single') return 'replace';
+  return mode;
 }
 
 /**
