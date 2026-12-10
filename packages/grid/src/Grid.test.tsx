@@ -1107,6 +1107,19 @@ describe('selection mode', () => {
         expectRanges(component, []);
       });
 
+      it('moves the cursor with Tab and Enter after going to a row', () => {
+        const component = makeComponent();
+        // setFocusRow needs the metrics from a previous draw
+        act(() => component.forceUpdate());
+        act(() => component.setFocusRow(500));
+        expectCursor(component, 0, 500);
+        keyDown('Tab', component);
+        expectCursor(component, 1, 500);
+        keyDown('Enter', component);
+        expectCursor(component, 1, 501);
+        expectRanges(component, []);
+      });
+
       it('resizes columns', () => {
         const theme = { ...defaultTheme, allowColumnResize: true };
         const component = makeGridComponent(new MockGridModel(), theme, {

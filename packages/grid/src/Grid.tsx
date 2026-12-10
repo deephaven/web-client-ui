@@ -1650,9 +1650,11 @@ class Grid extends PureComponent<GridProps, GridState> {
       const { cursorColumn } = state.selection;
       // Single selection without whole rows allows only one cell
       const isCell = selectionMode === 'single' && theme.autoSelectRow !== true;
-      const column = isCell ? cursorColumn ?? 0 : cursorColumn;
+      const isCommitted = selectionMode !== 'none';
+      // Without a selection, Tab and Enter need a whole cursor to move from
+      const column = isCell || !isCommitted ? cursorColumn ?? 0 : cursorColumn;
       let newSel = state.selection;
-      if (selectionMode !== 'none') {
+      if (isCommitted) {
         newSel = newSel.withCommittedRanges([
           isCell
             ? GridRange.makeCell(column, focusedRow)
@@ -1662,7 +1664,6 @@ class Grid extends PureComponent<GridProps, GridState> {
       newSel = newSel
         .withCursor(focusedRow, column)
         .withSelectionEnd(focusedRow, column);
-      const isCommitted = selectionMode !== 'none';
       return {
         top: Math.min(lastTop, newTop),
         selection: newSel,
