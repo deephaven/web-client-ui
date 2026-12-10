@@ -19,7 +19,7 @@ Set the `selectionMode` prop to limit selection by mouse and keyboard:
 
 - `multiple` (default) allows any number of cells, rows or columns.
 - `single` allows one cell, or one row or column with `autoSelectRow` or `autoSelectColumn`. Every click or key press replaces the selection.
-- `none` stops the user from changing the selection. The arrow keys still move the cursor and scroll the grid.
+- `none` stops the user from changing the selection. The arrow keys still move the cursor and scroll the grid. On an editable grid the cursor cell is outlined, and editing starts from it: typing and Ctrl+Enter change that cell, and paste fills it with a single value or puts the top-left of a pasted block there.
 
 The mode does not limit selections set in code with `setSelection` or `setSelectedRanges`, and changing the mode does not change the current selection.
 
