@@ -908,6 +908,21 @@ describe('selection mode', () => {
     fireEvent.click(component.canvas!, args);
   }
 
+  it('fills the selection with ctrl enter with multiple selection', async () => {
+    const user = userEvent.setup();
+    const model = new MockGridModel({ isEditable: true });
+    model.setValueForRanges = jest.fn(() => Promise.resolve());
+    const component = makeGridComponent(model);
+    mouseClick(1, 1, component);
+    mouseClick(3, 3, component, { shiftKey: true });
+    await user.keyboard('TEST');
+    await user.keyboard('{Control>}[Enter]{/Control}');
+    expect(model.setValueForRanges).toHaveBeenCalledWith(
+      [new GridRange(1, 1, 3, 3)],
+      'TEST'
+    );
+  });
+
   it('keeps the selection when the mode changes', () => {
     const ref = React.createRef<Grid>();
     const model = new MockGridModel();
@@ -1005,23 +1020,42 @@ describe('selection mode', () => {
       expectRanges(component, [range]);
     });
 
-    it('pastes a block without growing a programmatic selection', async () => {
+    it('pastes at the cursor, not into a programmatic selection', async () => {
       const model = new MockGridModel({ isEditable: true });
       model.setValues = jest.fn();
       const component = makeComponent(model);
-      act(() => component.setSelectedRanges([new GridRange(3, 5, 3, 5)]));
+      const range = new GridRange(0, 0, 1, 1);
+      act(() => component.setSelectedRanges([range]));
+      mouseClick(3, 5, component);
       await act(() =>
         component.pasteValue([
           ['a', 'b'],
           ['c', 'd'],
         ])
       );
-      expect(model.setValues).toHaveBeenCalledWith(
+      const edits = (model.setValues as jest.Mock).mock.calls[0][0];
+      expect(edits).toHaveLength(4);
+      expect(edits).toEqual(
         expect.arrayContaining([
+          expect.objectContaining({ column: 3, row: 5, text: 'a' }),
+          expect.objectContaining({ column: 4, row: 5, text: 'b' }),
+          expect.objectContaining({ column: 3, row: 6, text: 'c' }),
           expect.objectContaining({ column: 4, row: 6, text: 'd' }),
         ])
       );
-      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+      expectRanges(component, [range]);
+    });
+
+    it('pastes a value into the cell at the cursor', async () => {
+      const model = new MockGridModel({ isEditable: true });
+      model.setValues = jest.fn();
+      const component = makeComponent(model);
+      mouseClick(3, 5, component);
+      await act(() => component.pasteValue('x'));
+      expect(model.setValues).toHaveBeenCalledWith([
+        expect.objectContaining({ column: 3, row: 5, text: 'x' }),
+      ]);
+      expectRanges(component, []);
     });
 
     it('moves the cursor and selection end together with Enter', () => {
@@ -1149,6 +1183,27 @@ describe('selection mode', () => {
         );
         expectRanges(component, []);
       });
+
+      it.each([
+        ['without a selection', []],
+        ['with a programmatic selection', [new GridRange(0, 0, 1, 1)]],
+      ])(
+        'commits only the edited cell with ctrl enter %s',
+        async (_, ranges) => {
+          const user = userEvent.setup();
+          const model = new MockGridModel({ isEditable: true });
+          model.setValueForRanges = jest.fn();
+          const component = makeComponent(model);
+          act(() => component.setSelectedRanges(ranges));
+          mouseDoubleClick(3, 5, component);
+          await user.keyboard('{Control>}a{/Control}');
+          await user.keyboard('TEST');
+          await user.keyboard('{Control>}[Enter]{/Control}');
+          expect(model.textForCell(3, 5)).toBe('TEST');
+          expect(model.setValueForRanges).not.toHaveBeenCalled();
+          expect(component.state.editingCell).toBeNull();
+        }
+      );
 
       it('edits on double click', () => {
         const model = new MockGridModel({ isEditable: true });

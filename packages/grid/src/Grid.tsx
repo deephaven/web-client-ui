@@ -1821,14 +1821,22 @@ class Grid extends PureComponent<GridProps, GridState> {
    * Paste a value with the current selection
    * It first needs to validate that the pasted table is valid for the given selection.
    * Also may update selection if single cells are selected and a table is pasted.
+   * With selection mode `none`, pastes at the cursor instead, like typing does.
    * @param value Table or a string that is being pasted
    */
   async pasteValue(value: string[][] | string): Promise<void> {
-    const { model } = this.props;
+    const { model, selectionMode } = this.props;
     const { movedColumns, movedRows, selection } = this.state;
     // pasteValue is only reachable for editable (non-keyed) tables
     assertIsRangedSelection(selection);
-    const selectedRanges = selection.toRanges();
+    const { cursorColumn, cursorRow } = selection;
+    let selectedRanges = selection.toRanges();
+    if (selectionMode === 'none') {
+      selectedRanges =
+        cursorColumn != null && cursorRow != null
+          ? [GridRange.makeCell(cursorColumn, cursorRow)]
+          : [];
+    }
 
     try {
       assertIsEditableGridModel(model);
@@ -1840,7 +1848,7 @@ class Grid extends PureComponent<GridProps, GridState> {
         throw new PasteError("Can't paste in to read-only area.");
       }
 
-      if (selection.isEmpty()) {
+      if (selectedRanges.length === 0) {
         throw new PasteError('Select an area to paste to.');
       }
 
@@ -1885,7 +1893,6 @@ class Grid extends PureComponent<GridProps, GridState> {
               (range.startRow ?? 0) + tableHeight - 1
             )
         );
-        const { selectionMode } = this.props;
         if (selectionMode === 'multiple') {
           this.setSelectedRanges(ranges);
         }
@@ -2506,7 +2513,10 @@ class Grid extends PureComponent<GridProps, GridState> {
       return;
     }
 
-    if (fillRange) {
+    const { selectionMode } = this.props;
+    // With selection mode none the user did not choose the selection, so only
+    // the edited cell changes. With nothing selected there is nothing to fill.
+    if (fillRange && selectionMode !== 'none' && !selection.isEmpty()) {
       // fillRange is only reachable for editable (non-keyed) tables
       assertIsRangedSelection(selection);
       this.setValueForRanges(selection.toRanges(), value);
