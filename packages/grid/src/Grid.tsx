@@ -1547,10 +1547,15 @@ class Grid extends PureComponent<GridProps, GridState> {
    * multiple, wraps at grid edges when there is only a single cell.
    * When the resulting cursor falls outside the current selection (e.g.
    * from an initial empty state), installs a fresh single-cell selection.
+   * With selection mode `none` the user did not make the selection, so the
+   * cursor moves through the whole grid instead.
    */
   handleKeyAdvanceCursor(direction: SELECTION_DIRECTION): void {
     const { selection } = this.state;
-    const next = selection.getNextCursorInDirection(
+    const { selectionMode } = this.props;
+    const rangesToCycle =
+      selectionMode === 'none' ? selection.clear() : selection;
+    const next = rangesToCycle.getNextCursorInDirection(
       { column: selection.cursorColumn, row: selection.cursorRow },
       direction
     );
@@ -1558,7 +1563,6 @@ class Grid extends PureComponent<GridProps, GridState> {
 
     const { column, row } = next;
     if (column == null || row == null) return;
-    const { selectionMode } = this.props;
     if (selectionMode === 'none') {
       this.setCursor(row, column);
     } else if (selection.isCellSelected(column, row)) {
@@ -1637,34 +1641,31 @@ class Grid extends PureComponent<GridProps, GridState> {
       focusedRow + 1,
       halfViewportHeight
     );
-    const { selectionMode } = this.props;
-    if (selectionMode === 'none') {
-      this.setState(state => ({
-        top: Math.min(lastTop, newTop),
-        selection: state.selection
-          .withCursor(focusedRow, state.selection.cursorColumn)
-          .withSelectionEnd(focusedRow, state.selection.cursorColumn),
-        isStuckToBottom: false,
-      }));
-      return;
-    }
-    const { theme } = this.props;
+    const { selectionMode, theme } = this.props;
     this.setState(state => {
       const { cursorColumn } = state.selection;
       // Single selection without whole rows allows only one cell
-      const range =
-        selectionMode === 'single' && theme.autoSelectRow !== true
-          ? GridRange.makeCell(cursorColumn ?? 0, focusedRow)
-          : new GridRange(null, focusedRow, null, focusedRow);
-      const newSel = state.selection
-        .withCommittedRanges([range])
-        .withCursor(focusedRow, cursorColumn)
-        .withSelectionEnd(focusedRow, cursorColumn);
+      const isCell = selectionMode === 'single' && theme.autoSelectRow !== true;
+      const column = isCell ? cursorColumn ?? 0 : cursorColumn;
+      let newSel = state.selection;
+      if (selectionMode !== 'none') {
+        newSel = newSel.withCommittedRanges([
+          isCell
+            ? GridRange.makeCell(column, focusedRow)
+            : new GridRange(null, focusedRow, null, focusedRow),
+        ]);
+      }
+      newSel = newSel
+        .withCursor(focusedRow, column)
+        .withSelectionEnd(focusedRow, column);
+      const isCommitted = selectionMode !== 'none';
       return {
         top: Math.min(lastTop, newTop),
         selection: newSel,
-        lastSelection: newSel,
-        selectedRanges: selectionToRanges(newSel),
+        lastSelection: isCommitted ? newSel : state.lastSelection,
+        selectedRanges: isCommitted
+          ? selectionToRanges(newSel)
+          : state.selectedRanges,
         isStuckToBottom: false,
       };
     });
