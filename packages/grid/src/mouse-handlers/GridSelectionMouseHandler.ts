@@ -63,6 +63,11 @@ class GridSelectionMouseHandler extends GridMouseHandler {
       return false;
     }
 
+    // Only multiple selection can grow by dragging, so there is nothing to auto-scroll to
+    if (grid.props.selectionMode !== 'multiple') {
+      return true;
+    }
+
     this.stopTimer();
 
     const { row: startRow, column: startColumn } = this.startPoint;

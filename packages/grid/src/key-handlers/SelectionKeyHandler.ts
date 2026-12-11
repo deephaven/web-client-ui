@@ -93,12 +93,17 @@ class SelectionKeyHandler extends KeyHandler {
         return true;
       }
       case 'Escape':
-        if (grid.state.selection.isEmpty()) return false;
+        if (
+          grid.state.selection.isEmpty() ||
+          grid.props.selectionMode === 'none'
+        ) {
+          return false;
+        }
         grid.clearSelectedRanges();
         // consume the event, and stop propagation only if there were selected ranges to clear
         return { preventDefault: false, stopPropagation: true };
       case 'Enter':
-        if (!grid.state.selection.isEmpty()) {
+        if (this.canAdvanceCursor(grid)) {
           grid.handleKeyAdvanceCursor(
             isShiftKey
               ? GridRange.SELECTION_DIRECTION.UP
@@ -108,7 +113,7 @@ class SelectionKeyHandler extends KeyHandler {
         }
         break;
       case 'Tab':
-        if (!grid.state.selection.isEmpty()) {
+        if (this.canAdvanceCursor(grid)) {
           grid.handleKeyAdvanceCursor(
             isShiftKey
               ? GridRange.SELECTION_DIRECTION.LEFT
@@ -220,6 +225,20 @@ class SelectionKeyHandler extends KeyHandler {
       gestureModeFromModifiers({ isShiftKey, isModifierKey: false })
     );
     return true;
+  }
+
+  /**
+   * Tab and Enter move the cursor once the user has picked a cell: through
+   * the selection, or from the cursor when the selection mode is `none`.
+   * @param grid The grid
+   * @returns True if Tab and Enter should move the cursor
+   */
+  canAdvanceCursor(grid: Grid): boolean {
+    const { selection } = grid.state;
+    if (grid.props.selectionMode === 'none') {
+      return selection.cursorRow != null && selection.cursorColumn != null;
+    }
+    return !selection.isEmpty();
   }
 
   handlePageUp(e: GridKeyboardEvent, grid: Grid): boolean {

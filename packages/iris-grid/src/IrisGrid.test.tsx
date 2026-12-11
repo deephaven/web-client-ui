@@ -86,6 +86,21 @@ it('renders without crashing', () => {
   makeComponent();
 });
 
+it('limits selection to the selection mode', () => {
+  const component = makeComponent(undefined, undefined, {
+    selectionMode: 'single',
+  });
+  const grid = component.grid!;
+  act(() => {
+    grid.handleMouseSelectStart({ column: 0, row: 0 }, 'replace');
+    grid.handleMouseSelectEnd();
+    grid.handleMouseSelectStart({ column: 0, row: 2 }, 'add');
+    grid.handleMouseSelectEnd();
+  });
+  expect(grid.getSelection().isRowSelected(0)).toBe(false);
+  expect(grid.getSelection().isRowSelected(2)).toBe(true);
+});
+
 describe('canRollback', () => {
   it('returns true when lastLoadedConfig is set', () => {
     const component = makeComponent();

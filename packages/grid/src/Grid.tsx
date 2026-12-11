@@ -79,7 +79,9 @@ import {
   type GestureMode,
   type GetModel,
   type Selection,
+  type SelectionMode,
 } from './Selection';
+import { gestureModeForSelectionMode } from './GridSelectionUtils';
 import {
   RangedSelection,
   assertIsRangedSelection,
@@ -180,6 +182,11 @@ export type GridProps = typeof Grid.defaultProps & {
   // Uses a `GetModel` closure (not a direct `model` reference) so Selections
   // always read the current `props.model` even after prop updates.
   createEmptySelection?: (getModel: GetModel) => Selection;
+
+  // How much the user can select with the mouse and keyboard. Defaults to 'multiple'.
+  // Does not limit selections set programmatically, such as with setSelection, and
+  // changing the mode does not change the current selection.
+  selectionMode?: SelectionMode;
 
   // Initial state of moved columns or rows
   movedColumns?: readonly MoveOperation[];
@@ -361,6 +368,7 @@ class Grid extends PureComponent<GridProps, GridState> {
     createEmptySelection: RangedSelection.empty as (
       getModel: GetModel
     ) => Selection,
+    selectionMode: 'multiple' as SelectionMode,
   };
 
   // use same constant as chrome source for windows
@@ -957,9 +965,14 @@ class Grid extends PureComponent<GridProps, GridState> {
         expandDescendants
       );
     }
+    const { selectionMode, theme } = this.props;
+    if (selectionMode === 'none') {
+      this.setCursor(row, 0);
+      this.setState({ isStuckToBottom: false });
+      return;
+    }
     // Programmatic install so we bypass gesture-driven deselect-on-reclick
     // when the caller re-toggles the currently-selected row.
-    const { theme } = this.props;
     const range =
       theme.autoSelectRow === true
         ? new GridRange(null, row, null, row)
@@ -1315,6 +1328,19 @@ class Grid extends PureComponent<GridProps, GridState> {
   }
 
   /**
+   * Moves the cursor and selection end without changing the selection.
+   * @param row The row to move to
+   * @param column The column to move to
+   */
+  private setCursor(row: GridRangeIndex, column: GridRangeIndex): void {
+    this.setState(state => ({
+      selection: state.selection
+        .withCursor(row, column)
+        .withSelectionEnd(row, column),
+    }));
+  }
+
+  /**
    * Extend + commit a gesture at `cursor` and return the resulting partial
    * state. Shared by mouse click-and-release and keyboard commits.
    *
@@ -1381,11 +1407,21 @@ class Grid extends PureComponent<GridProps, GridState> {
     cursor: { row: GridRangeIndex; column: GridRangeIndex },
     mode: GestureMode
   ): void {
+    const { selectionMode } = this.props;
+    const gestureMode = gestureModeForSelectionMode(mode, selectionMode);
+    if (gestureMode == null) {
+      if (cursor.row != null && cursor.column != null) {
+        this.setCursor(cursor.row, cursor.column);
+      }
+      return;
+    }
     this.setState(state => ({
       // Defer settle to mouse-up so a drag can grow the last range before
       // deselect / hole-punch / consolidation runs.
-      ...this.applyGestureAt(state.selection, cursor, mode, { settle: false }),
-      gestureMode: mode,
+      ...this.applyGestureAt(state.selection, cursor, gestureMode, {
+        settle: false,
+      }),
+      gestureMode,
     }));
   }
 
@@ -1397,7 +1433,9 @@ class Grid extends PureComponent<GridProps, GridState> {
     row: GridRangeIndex;
     column: GridRangeIndex;
   }): void {
-    const { theme } = this.props;
+    const { selectionMode, theme } = this.props;
+    // Dragging grows the selection, which only multiple selection allows
+    if (selectionMode !== 'multiple') return;
     this.setState(state => {
       // Additive gestures (ctrl+click, ctrl+shift+click) grow the last range
       // via `maximize` so the prior committed selection survives the drag.
@@ -1425,7 +1463,9 @@ class Grid extends PureComponent<GridProps, GridState> {
   handleMouseSelectEnd(): void {
     const { theme } = this.props;
     this.setState(state => {
-      const { selection, lastSelection } = state;
+      const { gestureMode, selection, lastSelection } = state;
+      // No gesture to settle, such as when the selection mode blocked the mouse down
+      if (gestureMode == null) return null;
       const settled = selection.commitGesture(lastSelection, {
         autoSelectRow: theme.autoSelectRow ?? false,
         // Mouse-up commit preserves the current cursor position.
@@ -1465,13 +1505,19 @@ class Grid extends PureComponent<GridProps, GridState> {
     opts: { keepCursorInView?: boolean } = {}
   ): void {
     const { keepCursorInView = true } = opts;
-    const moveCursor = mode === 'replace';
-    this.setState(state =>
-      this.applyGestureAt(state.selection, cursor, mode, {
-        moveCursor,
-        allowDeselect: false,
-      })
-    );
+    const { selectionMode } = this.props;
+    const gestureMode = gestureModeForSelectionMode(mode, selectionMode);
+    if (gestureMode == null) {
+      this.setCursor(cursor.row, cursor.column);
+    } else {
+      const moveCursor = gestureMode === 'replace';
+      this.setState(state =>
+        this.applyGestureAt(state.selection, cursor, gestureMode, {
+          moveCursor,
+          allowDeselect: false,
+        })
+      );
+    }
     if (keepCursorInView && cursor.column != null && cursor.row != null) {
       this.moveViewToCell(cursor.column, cursor.row);
     }
@@ -1501,10 +1547,16 @@ class Grid extends PureComponent<GridProps, GridState> {
    * multiple, wraps at grid edges when there is only a single cell.
    * When the resulting cursor falls outside the current selection (e.g.
    * from an initial empty state), installs a fresh single-cell selection.
+   * With selection mode `none` the user did not make the selection, so the
+   * cursor moves through the whole grid instead. With `single`, every move
+   * replaces the selection, so a larger programmatic selection collapses.
    */
   handleKeyAdvanceCursor(direction: SELECTION_DIRECTION): void {
     const { selection } = this.state;
-    const next = selection.getNextCursorInDirection(
+    const { selectionMode } = this.props;
+    const rangesToCycle =
+      selectionMode === 'none' ? selection.clear() : selection;
+    const next = rangesToCycle.getNextCursorInDirection(
       { column: selection.cursorColumn, row: selection.cursorRow },
       direction
     );
@@ -1512,7 +1564,12 @@ class Grid extends PureComponent<GridProps, GridState> {
 
     const { column, row } = next;
     if (column == null || row == null) return;
-    if (selection.isCellSelected(column, row)) {
+    if (selectionMode === 'none') {
+      this.setCursor(row, column);
+    } else if (
+      selectionMode === 'multiple' &&
+      selection.isCellSelected(column, row)
+    ) {
       this.setState(state => ({
         selection: state.selection.withCursor(row, column),
       }));
@@ -1565,11 +1622,7 @@ class Grid extends PureComponent<GridProps, GridState> {
    * Move the cursor to a cell without touching the selection.
    */
   handleKeyMoveCursor(column: VisibleIndex, row: VisibleIndex): void {
-    this.setState(state => ({
-      selection: state.selection
-        .withCursor(row, column)
-        .withSelectionEnd(row, column),
-    }));
+    this.setCursor(row, column);
     this.moveViewToCell(column, row);
   }
 
@@ -1592,28 +1645,53 @@ class Grid extends PureComponent<GridProps, GridState> {
       focusedRow + 1,
       halfViewportHeight
     );
+    const { selectionMode } = this.props;
     this.setState(state => {
       const { cursorColumn } = state.selection;
-      const newSel = state.selection
-        .withCommittedRanges([
+      const top = Math.min(lastTop, newTop);
+      if (selectionMode === 'single') {
+        // Select what clicking the cell would, which depends on the theme
+        return {
+          top,
+          isStuckToBottom: false,
+          ...this.applyGestureAt(
+            state.selection,
+            { column: cursorColumn ?? 0, row: focusedRow },
+            'replace',
+            { allowDeselect: false }
+          ),
+        };
+      }
+      const isCommitted = selectionMode !== 'none';
+      // Without a selection, Tab and Enter need a whole cursor to move from
+      const column = isCommitted ? cursorColumn : cursorColumn ?? 0;
+      let newSel = state.selection;
+      if (isCommitted) {
+        newSel = newSel.withCommittedRanges([
           new GridRange(null, focusedRow, null, focusedRow),
-        ])
-        .withCursor(focusedRow, cursorColumn)
-        .withSelectionEnd(focusedRow, cursorColumn);
+        ]);
+      }
+      newSel = newSel
+        .withCursor(focusedRow, column)
+        .withSelectionEnd(focusedRow, column);
       return {
-        top: Math.min(lastTop, newTop),
+        top,
         selection: newSel,
-        lastSelection: newSel,
-        selectedRanges: selectionToRanges(newSel),
+        lastSelection: isCommitted ? newSel : state.lastSelection,
+        selectedRanges: isCommitted
+          ? selectionToRanges(newSel)
+          : state.selectedRanges,
         isStuckToBottom: false,
       };
     });
   }
 
   /**
-   * Set the selection to the entire grid
+   * Set the selection to the entire grid. Does nothing unless the selection mode is 'multiple'.
    */
   selectAll(): void {
+    const { selectionMode } = this.props;
+    if (selectionMode !== 'multiple') return;
     this.setState(state => {
       const newSelection = state.selection.selectAll();
       return {
@@ -1753,14 +1831,23 @@ class Grid extends PureComponent<GridProps, GridState> {
    * Paste a value with the current selection
    * It first needs to validate that the pasted table is valid for the given selection.
    * Also may update selection if single cells are selected and a table is pasted.
+   * With selection mode `none`, pastes at the cursor instead, like typing does:
+   * a single value fills the cursor cell and a block starts there.
    * @param value Table or a string that is being pasted
    */
   async pasteValue(value: string[][] | string): Promise<void> {
-    const { model } = this.props;
+    const { model, selectionMode } = this.props;
     const { movedColumns, movedRows, selection } = this.state;
     // pasteValue is only reachable for editable (non-keyed) tables
     assertIsRangedSelection(selection);
-    const selectedRanges = selection.toRanges();
+    const { cursorColumn, cursorRow } = selection;
+    let selectedRanges = selection.toRanges();
+    if (selectionMode === 'none') {
+      selectedRanges =
+        cursorColumn != null && cursorRow != null
+          ? [GridRange.makeCell(cursorColumn, cursorRow)]
+          : [];
+    }
 
     try {
       assertIsEditableGridModel(model);
@@ -1772,7 +1859,7 @@ class Grid extends PureComponent<GridProps, GridState> {
         throw new PasteError("Can't paste in to read-only area.");
       }
 
-      if (selection.isEmpty()) {
+      if (selectedRanges.length === 0) {
         throw new PasteError('Select an area to paste to.');
       }
 
@@ -1817,7 +1904,9 @@ class Grid extends PureComponent<GridProps, GridState> {
               (range.startRow ?? 0) + tableHeight - 1
             )
         );
-        this.setSelectedRanges(ranges);
+        if (selectionMode === 'multiple') {
+          this.setSelectedRanges(ranges);
+        }
       }
 
       const edits: EditOperation[] = [];
@@ -2435,7 +2524,10 @@ class Grid extends PureComponent<GridProps, GridState> {
       return;
     }
 
-    if (fillRange) {
+    const { selectionMode } = this.props;
+    // With selection mode none the user did not choose the selection, so only
+    // the edited cell changes. With nothing selected there is nothing to fill.
+    if (fillRange && selectionMode !== 'none' && !selection.isEmpty()) {
       // fillRange is only reachable for editable (non-keyed) tables
       assertIsRangedSelection(selection);
       this.setValueForRanges(selection.toRanges(), value);
@@ -2604,7 +2696,7 @@ class Grid extends PureComponent<GridProps, GridState> {
       mouseY,
       selection,
     } = this.state;
-    const { model, stateOverride } = this.props;
+    const { model, selectionMode, stateOverride } = this.props;
     const { metrics } = this;
     const context = this.canvasContext;
     const theme = this.getTheme();
@@ -2623,6 +2715,7 @@ class Grid extends PureComponent<GridProps, GridState> {
       mouseX,
       mouseY,
       selection,
+      selectionMode,
       draggingColumn,
       draggingColumnSeparator,
       draggingRow,

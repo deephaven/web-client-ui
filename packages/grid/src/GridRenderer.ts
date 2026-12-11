@@ -2077,10 +2077,6 @@ export class GridRenderer {
       maxX = width + 10,
     } = viewport;
 
-    if (selection.isEmpty()) {
-      return;
-    }
-
     const isCursorVisible =
       isEditableGridModel(model) &&
       model.isEditable &&
@@ -2091,6 +2087,21 @@ export class GridRenderer {
       row != null &&
       allColumnXs.has(column) &&
       allRowYs.has(row);
+
+    if (selection.isEmpty()) {
+      // The user never has a selection with selection mode none, so show the
+      // cell that typing edits on its own
+      if (
+        isCursorVisible &&
+        state.selectionMode === 'none' &&
+        column != null &&
+        row != null
+      ) {
+        this.drawActiveCell(context, state, column, row);
+      }
+      return;
+    }
+
     if (isCursorVisible) {
       // Punch a hole out where the active cell is, it gets styled differently.
       const x = getOrThrow(allColumnXs, column);

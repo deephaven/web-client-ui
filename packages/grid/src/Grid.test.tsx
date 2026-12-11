@@ -9,6 +9,8 @@ import GridRenderer from './GridRenderer';
 import GridTheme, { type GridTheme as GridThemeType } from './GridTheme';
 import GridUtils from './GridUtils';
 import MockGridModel from './MockGridModel';
+import MockTreeGridModel from './MockTreeGridModel';
+import { selectionToRanges } from './RangedSelection';
 import MockGridData from './MockGridData';
 import { type GridMetrics, type VisibleIndex } from './GridMetrics';
 import type GridModel from './GridModel';
@@ -31,9 +33,10 @@ jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(VIEW_SIZE);
 function makeGridComponent(
   model: GridModel = new MockGridModel(),
   theme: GridThemeType = defaultTheme,
-  { onSelectionChanged }: Pick<GridProps, 'onSelectionChanged'> = {
-    onSelectionChanged: jest.fn(),
-  }
+  {
+    onSelectionChanged = jest.fn(),
+    selectionMode,
+  }: Partial<Pick<GridProps, 'onSelectionChanged' | 'selectionMode'>> = {}
 ): Grid {
   let ref: React.RefObject<Grid>;
   function GridWithRef() {
@@ -44,6 +47,7 @@ function makeGridComponent(
           model={model}
           theme={theme}
           onSelectionChanged={onSelectionChanged}
+          selectionMode={selectionMode}
           ref={ref}
         />
       </div>
@@ -883,6 +887,490 @@ it('auto selects the row with the autoselect row option set', () => {
   expect(component.state.selection.ranges[0]).toEqual(
     new GridRange(null, 0, null, 0)
   );
+});
+
+describe('selection mode', () => {
+  const rowTheme = { ...defaultTheme, autoSelectRow: true };
+
+  function expectRanges(component: Grid, ranges: GridRange[]) {
+    expect(selectionToRanges(component.state.selection)).toEqual(ranges);
+  }
+
+  function expectCursor(component: Grid, column: number, row: number) {
+    const { cursorColumn, cursorRow } = component.state.selection;
+    expect([cursorColumn, cursorRow]).toEqual([column, row]);
+  }
+
+  function clickTreeBox(row: VisibleIndex, component: Grid) {
+    const args = { clientX: getClientX(0), clientY: getClientY(row) };
+    fireEvent.mouseDown(component.canvas!, args);
+    fireEvent.mouseUp(component.canvas!, args);
+    fireEvent.click(component.canvas!, args);
+  }
+
+  it('fills the selection with ctrl enter with multiple selection', async () => {
+    const user = userEvent.setup();
+    const model = new MockGridModel({ isEditable: true });
+    model.setValueForRanges = jest.fn(() => Promise.resolve());
+    const component = makeGridComponent(model);
+    mouseClick(1, 1, component);
+    mouseClick(3, 3, component, { shiftKey: true });
+    await user.keyboard('TEST');
+    await user.keyboard('{Control>}[Enter]{/Control}');
+    expect(model.setValueForRanges).toHaveBeenCalledWith(
+      [new GridRange(1, 1, 3, 3)],
+      'TEST'
+    );
+  });
+
+  it('keeps the selection when the mode changes', () => {
+    const ref = React.createRef<Grid>();
+    const model = new MockGridModel();
+    const { rerender } = render(
+      <Grid model={model} theme={defaultTheme} ref={ref} />
+    );
+    mouseClick(1, 1, ref.current!);
+    mouseClick(3, 3, ref.current!, { ctrlKey: true });
+    const ranges = [new GridRange(1, 1, 1, 1), new GridRange(3, 3, 3, 3)];
+    expectRanges(ref.current!, ranges);
+    rerender(
+      <Grid model={model} theme={defaultTheme} ref={ref} selectionMode="none" />
+    );
+    expectRanges(ref.current!, ranges);
+    rerender(
+      <Grid
+        model={model}
+        theme={defaultTheme}
+        ref={ref}
+        selectionMode="single"
+      />
+    );
+    expectRanges(ref.current!, ranges);
+  });
+
+  describe('none', () => {
+    function makeComponent(model?: GridModel) {
+      return makeGridComponent(model, defaultTheme, {
+        selectionMode: 'none',
+      });
+    }
+
+    function makeComponentWithSelection() {
+      const component = makeComponent();
+      act(() => component.setSelectedRanges([new GridRange(1, 1, 1, 1)]));
+      return component;
+    }
+
+    it.each([
+      ['click', {}],
+      ['ctrl click', { ctrlKey: true }],
+      ['shift click', { shiftKey: true }],
+    ])('does not select on %s', (_, mouseArgs) => {
+      const component = makeComponent();
+      mouseClick(3, 5, component, mouseArgs);
+      expectRanges(component, []);
+    });
+
+    it('does not select by dragging, double clicking or right clicking', () => {
+      const component = makeComponent();
+      mouseDown(3, 5, component);
+      mouseMove(5, 7, component);
+      mouseUp(5, 7, component);
+      mouseDoubleClick(2, 2, component);
+      mouseRightClick(4, 4, component);
+      expectRanges(component, []);
+    });
+
+    it('moves the cursor with the keyboard without selecting', () => {
+      const component = makeComponent();
+      // The first arrow key puts the cursor in the top left cell
+      arrowDown(component);
+      arrowDown(component);
+      arrowDown(component, { shiftKey: true });
+      expect(component.state.selection.cursorRow).toBe(2);
+      expect(component.state.selection.selectionEndRow).toBe(2);
+      expectRanges(component, []);
+    });
+
+    it('does not select all', () => {
+      const component = makeComponent();
+      keyDown('a', component, { ctrlKey: true });
+      expectRanges(component, []);
+    });
+
+    it('moves the cursor with Tab and Enter without a selection', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      keyDown('Tab', component);
+      expectCursor(component, 4, 5);
+      keyDown('Enter', component);
+      expectCursor(component, 4, 6);
+      expectRanges(component, []);
+    });
+
+    it('moves the cursor from the cursor rather than through a programmatic selection', () => {
+      const component = makeComponent();
+      const range = new GridRange(0, 0, 1, 1);
+      act(() => component.setSelectedRanges([range]));
+      mouseClick(5, 5, component);
+      keyDown('Enter', component);
+      expectCursor(component, 5, 6);
+      keyDown('Tab', component, { shiftKey: true });
+      expectCursor(component, 4, 6);
+      expectRanges(component, [range]);
+    });
+
+    it('pastes at the cursor, not into a programmatic selection', async () => {
+      const model = new MockGridModel({ isEditable: true });
+      model.setValues = jest.fn();
+      const component = makeComponent(model);
+      const range = new GridRange(0, 0, 1, 1);
+      act(() => component.setSelectedRanges([range]));
+      mouseClick(3, 5, component);
+      await act(() =>
+        component.pasteValue([
+          ['a', 'b'],
+          ['c', 'd'],
+        ])
+      );
+      const edits = (model.setValues as jest.Mock).mock.calls[0][0];
+      expect(edits).toHaveLength(4);
+      expect(edits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ column: 3, row: 5, text: 'a' }),
+          expect.objectContaining({ column: 4, row: 5, text: 'b' }),
+          expect.objectContaining({ column: 3, row: 6, text: 'c' }),
+          expect.objectContaining({ column: 4, row: 6, text: 'd' }),
+        ])
+      );
+      expectRanges(component, [range]);
+    });
+
+    it('pastes a value into the cell at the cursor', async () => {
+      const model = new MockGridModel({ isEditable: true });
+      model.setValues = jest.fn();
+      const component = makeComponent(model);
+      mouseClick(3, 5, component);
+      await act(() => component.pasteValue('x'));
+      expect(model.setValues).toHaveBeenCalledWith([
+        expect.objectContaining({ column: 3, row: 5, text: 'x' }),
+      ]);
+      expectRanges(component, []);
+    });
+
+    it('moves the cursor and selection end together with Enter', () => {
+      const component = makeComponentWithSelection();
+      keyDown('Enter', component);
+      expect(component.state.selection.cursorRow).toBe(2);
+      expect(component.state.selection.selectionEndRow).toBe(2);
+      expectRanges(component, [new GridRange(1, 1, 1, 1)]);
+    });
+
+    it('still allows setting the selection programmatically', () => {
+      const component = makeComponent();
+      act(() => component.setSelectedRanges([new GridRange(1, 1, 2, 2)]));
+      expectRanges(component, [new GridRange(1, 1, 2, 2)]);
+    });
+
+    it('moves the cursor to the clicked cell', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      expect(component.state.selection.cursorRow).toBe(5);
+      expect(component.state.selection.cursorColumn).toBe(3);
+    });
+
+    it.each([
+      ['clicking the selected cell', (c: Grid) => mouseClick(1, 1, c)],
+      ['pressing Escape', (c: Grid) => keyDown('Escape', c)],
+    ])('does not clear a programmatic selection by %s', (_, action) => {
+      const component = makeComponentWithSelection();
+      action(component);
+      expectRanges(component, [new GridRange(1, 1, 1, 1)]);
+    });
+
+    describe('other interactions still work', () => {
+      it('expands a tree row by clicking without selecting it', () => {
+        const model = new MockTreeGridModel();
+        const component = makeComponent(model);
+        clickTreeBox(2, component);
+        expect(model.isRowExpanded(2)).toBe(true);
+        clickTreeBox(2, component);
+        expect(model.isRowExpanded(2)).toBe(false);
+        expectRanges(component, []);
+      });
+
+      it('expands the tree row under the cursor with Space', () => {
+        const model = new MockTreeGridModel();
+        const component = makeComponent(model);
+        arrowDown(component);
+        arrowDown(component);
+        keyDown(' ', component);
+        expect(model.isRowExpanded(1)).toBe(true);
+        keyDown(' ', component);
+        expect(model.isRowExpanded(1)).toBe(false);
+        expectRanges(component, []);
+      });
+
+      it('moves the cursor with Enter on a tree row, like a selected cell', () => {
+        const model = new MockTreeGridModel();
+        const component = makeComponent(model);
+        arrowDown(component);
+        arrowDown(component);
+        keyDown('Enter', component);
+        expect(model.isRowExpanded(1)).toBe(false);
+        expectCursor(component, 0, 2);
+      });
+
+      it('expands from any column when whole rows are selected', () => {
+        const model = new MockTreeGridModel();
+        const component = makeGridComponent(model, rowTheme, {
+          selectionMode: 'none',
+        });
+        mouseClick(3, 2, component);
+        keyDown(' ', component);
+        expect(model.isRowExpanded(2)).toBe(true);
+        expectRanges(component, []);
+      });
+
+      it('goes to a row by scrolling to it without selecting it', () => {
+        const component = makeComponent();
+        // setFocusRow needs the metrics from a previous draw
+        mouseClick(3, 5, component);
+        act(() => component.setFocusRow(500));
+        expect(component.state.top).toBeGreaterThan(0);
+        expect(component.state.selection.cursorRow).toBe(500);
+        expectRanges(component, []);
+      });
+
+      it('moves the cursor with Tab and Enter after going to a row', () => {
+        const component = makeComponent();
+        // setFocusRow needs the metrics from a previous draw
+        act(() => component.forceUpdate());
+        act(() => component.setFocusRow(500));
+        expectCursor(component, 0, 500);
+        keyDown('Tab', component);
+        expectCursor(component, 1, 500);
+        keyDown('Enter', component);
+        expectCursor(component, 1, 501);
+        expectRanges(component, []);
+      });
+
+      it('resizes columns', () => {
+        const theme = { ...defaultTheme, allowColumnResize: true };
+        const component = makeGridComponent(new MockGridModel(), theme, {
+          selectionMode: 'none',
+        });
+        const separatorX = theme.rowHeaderWidth + theme.columnWidth - 2;
+        const headerY = Math.floor(theme.columnHeaderHeight / 2);
+        const initialWidth = component.metrics?.visibleColumnWidths.get(0);
+        mouseDown(0, 0, component, {}, separatorX, headerY);
+        fireEvent.mouseMove(component.canvas!, {
+          clientX: separatorX + 20,
+          clientY: headerY,
+        });
+        expect(component.metrics?.visibleColumnWidths.get(0)).toBeGreaterThan(
+          initialWidth ?? 0
+        );
+      });
+
+      it('edits the clicked cell', () => {
+        const model = new MockGridModel({ isEditable: true });
+        const component = makeComponent(model);
+        mouseClick(3, 5, component);
+        keyDown('x', component);
+        expect(component.state.editingCell).toEqual(
+          expect.objectContaining({ column: 3, row: 5 })
+        );
+        expectRanges(component, []);
+      });
+
+      it.each([
+        ['without a selection', []],
+        ['with a programmatic selection', [new GridRange(0, 0, 1, 1)]],
+      ])(
+        'commits only the edited cell with ctrl enter %s',
+        async (_, ranges) => {
+          const user = userEvent.setup();
+          const model = new MockGridModel({ isEditable: true });
+          model.setValueForRanges = jest.fn();
+          const component = makeComponent(model);
+          act(() => component.setSelectedRanges(ranges));
+          mouseDoubleClick(3, 5, component);
+          await user.keyboard('{Control>}a{/Control}');
+          await user.keyboard('TEST');
+          await user.keyboard('{Control>}[Enter]{/Control}');
+          expect(model.textForCell(3, 5)).toBe('TEST');
+          expect(model.setValueForRanges).not.toHaveBeenCalled();
+          expect(component.state.editingCell).toBeNull();
+        }
+      );
+
+      it('edits on double click', () => {
+        const model = new MockGridModel({ isEditable: true });
+        const component = makeComponent(model);
+        mouseDoubleClick(3, 5, component);
+        expect(component.state.editingCell).toEqual(
+          expect.objectContaining({ column: 3, row: 5 })
+        );
+      });
+    });
+  });
+
+  describe('single', () => {
+    function makeComponent(theme = defaultTheme) {
+      return makeGridComponent(undefined, theme, { selectionMode: 'single' });
+    }
+
+    it.each([
+      ['ctrl click', { ctrlKey: true }],
+      ['shift click', { shiftKey: true }],
+      ['ctrl shift click', { ctrlKey: true, shiftKey: true }],
+    ])('replaces the selection on %s', (_, mouseArgs) => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      mouseClick(6, 8, component, mouseArgs);
+      expectRanges(component, [new GridRange(6, 8, 6, 8)]);
+    });
+
+    it('selects one row with autoSelectRow', () => {
+      const component = makeComponent(rowTheme);
+      mouseClick(3, 5, component);
+      mouseClick(3, 8, component, { shiftKey: true });
+      expectRanges(component, [new GridRange(null, 8, null, 8)]);
+    });
+
+    it('deselects when clicking the selected cell', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      mouseClick(3, 5, component);
+      expectRanges(component, []);
+    });
+
+    it('does not grow the selection when dragging', () => {
+      const component = makeComponent();
+      mouseDown(3, 5, component);
+      mouseMove(5, 7, component);
+      mouseUp(5, 7, component);
+      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+    });
+
+    it('moves the selection with shift and arrow keys', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      arrowDown(component, { shiftKey: true });
+      expectRanges(component, [new GridRange(3, 6, 3, 6)]);
+      expect(component.state.selection.cursorRow).toBe(6);
+    });
+
+    it('does not select all', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      keyDown('a', component, { ctrlKey: true });
+      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+    });
+
+    it('moves the selection with Tab and Enter', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      keyDown('Tab', component);
+      expectRanges(component, [new GridRange(4, 5, 4, 5)]);
+      keyDown('Enter', component);
+      expectRanges(component, [new GridRange(4, 6, 4, 6)]);
+    });
+
+    it('replaces a larger programmatic selection with Tab and Enter', () => {
+      const component = makeComponent();
+      act(() => component.setSelectedRanges([new GridRange(0, 0, 1, 1)]));
+      keyDown('Tab', component);
+      expectRanges(component, [new GridRange(1, 0, 1, 0)]);
+      keyDown('Enter', component);
+      const ranges = selectionToRanges(component.state.selection);
+      expect(ranges).toHaveLength(1);
+      expect(GridRange.cellCount(ranges)).toBe(1);
+    });
+
+    it('moves along a selected row with Tab when whole rows are selected', () => {
+      const component = makeComponent(rowTheme);
+      mouseClick(3, 5, component);
+      keyDown('Tab', component);
+      expectCursor(component, 4, 5);
+      expectRanges(component, [new GridRange(null, 5, null, 5)]);
+    });
+
+    it('expands a tree row by clicking and selects only that cell', () => {
+      const model = new MockTreeGridModel();
+      const component = makeGridComponent(model, defaultTheme, {
+        selectionMode: 'single',
+      });
+      mouseClick(3, 5, component);
+      clickTreeBox(2, component);
+      expect(model.isRowExpanded(2)).toBe(true);
+      expectRanges(component, [new GridRange(0, 2, 0, 2)]);
+    });
+
+    it('goes to a row before any click by selecting the first cell', () => {
+      const component = makeComponent();
+      // setFocusRow needs the metrics from a previous draw
+      act(() => component.forceUpdate());
+      act(() => component.setFocusRow(500));
+      expectCursor(component, 0, 500);
+      expectRanges(component, [new GridRange(0, 500, 0, 500)]);
+    });
+
+    it('expands a tree row with Space on the selected cell', () => {
+      const model = new MockTreeGridModel();
+      const component = makeGridComponent(model, defaultTheme, {
+        selectionMode: 'single',
+      });
+      // Clicking the first column expands the row, so select it with the keyboard
+      mouseClick(1, 2, component);
+      arrowLeft(component);
+      keyDown(' ', component);
+      expect(model.isRowExpanded(2)).toBe(true);
+    });
+
+    it.each([
+      ['one cell', defaultTheme, new GridRange(3, 500, 3, 500)],
+      [
+        'the row with autoSelectRow',
+        rowTheme,
+        new GridRange(null, 500, null, 500),
+      ],
+      [
+        'the column with autoSelectColumn, like a click',
+        { ...defaultTheme, autoSelectColumn: true },
+        new GridRange(3, null, 3, null),
+      ],
+    ])('goes to a row by selecting %s', (_, theme, range) => {
+      const component = makeComponent(theme);
+      // setFocusRow needs the metrics from a previous draw
+      mouseClick(3, 5, component);
+      act(() => component.setFocusRow(500));
+      expect(component.state.top).toBeGreaterThan(0);
+      expectRanges(component, [range]);
+    });
+
+    it('pastes a block without growing the selection', async () => {
+      const model = new MockGridModel({ isEditable: true });
+      model.setValues = jest.fn();
+      const component = makeGridComponent(model, defaultTheme, {
+        selectionMode: 'single',
+      });
+      mouseClick(3, 5, component);
+      await act(() =>
+        component.pasteValue([
+          ['a', 'b'],
+          ['c', 'd'],
+        ])
+      );
+      expect(model.setValues).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ column: 4, row: 6, text: 'd' }),
+        ])
+      );
+      expectRanges(component, [new GridRange(3, 5, 3, 5)]);
+    });
+  });
 });
 
 describe('mac specific shortcut tests', () => {
