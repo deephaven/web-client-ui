@@ -9,6 +9,10 @@
  * Set PERF_BENCHMARK_OUTCOME to the benchmark step's outcome to flag partial
  * results from a failed run.
  *
+ * The heading carries an overall status: red when any benchmark averages below
+ * its target FPS, yellow when any averages below WARN_FPS or the run was
+ * incomplete, green otherwise.
+ *
  * Writes the report to stdout, to test-results/grid-perf-report.md, and to
  * $GITHUB_STEP_SUMMARY when running in a GitHub action.
  */
@@ -79,13 +83,39 @@ if (results.size === 0) {
 const percent = (count, total) =>
   total === 0 ? '0.0%' : `${((count / total) * 100).toFixed(1)}%`;
 
+/** Benchmarks that meet their target but average below this are still flagged */
+const WARN_FPS = 50;
+
+/** @typedef {'pass' | 'warn' | 'fail'} Status */
+
+/** @type {Record<Status, { icon: string; label: string }>} */
+const STATUSES = {
+  pass: { icon: '🟢', label: 'OK' },
+  warn: { icon: '🟡', label: `Below ${WARN_FPS}` },
+  fail: { icon: '🔴', label: '**Below target**' },
+};
+
+/**
+ * @param {PerfResult} result
+ * @returns {Status}
+ */
+function getStatus(result) {
+  if (result.fps < result.minFps) return 'fail';
+  if (result.fps < WARN_FPS) return 'warn';
+  return 'pass';
+}
+
+/** @type {Record<Status, number>} */
+const counts = { pass: 0, warn: 0, fail: 0 };
+
 const rows = [...results.values()].map(result => {
-  const belowTarget = result.fps < result.minFps;
+  const status = getStatus(result);
+  counts[status] += 1;
   return [
     result.name,
     result.fps.toFixed(1),
     String(result.minFps),
-    belowTarget ? '**Below target**' : 'OK',
+    `${STATUSES[status].icon} ${STATUSES[status].label}`,
     result.avgFrameTime.toFixed(2),
     result.maxFrameTime.toFixed(2),
     `${result.droppedFrames} (${percent(
@@ -99,32 +129,46 @@ const rows = [...results.values()].map(result => {
   ].join(' | ');
 });
 
-const belowTargetCount = [...results.values()].filter(
-  result => result.fps < result.minFps
-).length;
-
 const benchmarkOutcome = process.env.PERF_BENCHMARK_OUTCOME;
-const incompleteWarning =
+const isIncomplete =
   benchmarkOutcome != null &&
   benchmarkOutcome !== '' &&
-  benchmarkOutcome !== 'success'
-    ? `> [!WARNING]
+  benchmarkOutcome !== 'success';
+const incompleteWarning = isIncomplete
+  ? `> [!WARNING]
 > The benchmark run did not succeed (outcome: \`${benchmarkOutcome}\`), so these results are incomplete.
 
 `
-    : '';
+  : '';
 
-const report = `### Grid scroll performance
+/** @type {Status} */
+let overallStatus = 'pass';
+if (counts.fail > 0) {
+  overallStatus = 'fail';
+} else if (counts.warn > 0 || isIncomplete) {
+  // Partial results can't vouch for the benchmarks that never reported
+  overallStatus = 'warn';
+}
+
+// The blank line after the summary is required for the table to render as markdown
+const report = `### ${STATUSES[overallStatus].icon} Grid scroll performance
 
 ${incompleteWarning}${results.size} benchmark${
   results.size === 1 ? '' : 's'
-}, ${belowTargetCount} below target.
+}: ${counts.pass} OK, ${counts.warn} below ${WARN_FPS} FPS, ${
+  counts.fail
+} below target.
+
+<details>
+<summary>Benchmark results</summary>
 
 | Benchmark | Avg FPS | Target FPS | Result | Avg frame (ms) | Max frame (ms) | Dropped (>33ms) | Stalled (>=500ms) |
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 ${rows.map(row => `| ${row} |`).join('\n')}
 
 FPS on shared CI runners is noisy, so treat these numbers as a trend rather than a pass/fail gate.
+
+</details>
 `;
 
 console.log(report);

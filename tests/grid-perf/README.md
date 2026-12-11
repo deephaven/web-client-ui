@@ -12,7 +12,11 @@ Both run through [`playwright-perf.config.ts`](../../playwright-perf.config.ts),
 npm run e2e:performance
 ```
 
-Each benchmark appends its metrics to `test-results/grid-perf-results.jsonl`, which is cleared at the start of every run. Run [`scripts/grid-perf-report.mjs`](../../scripts/grid-perf-report.mjs) afterwards to turn them into a markdown table.
+Each benchmark appends its metrics to `test-results/grid-perf-results.jsonl`, which is cleared at the start of every run. Run [`scripts/grid-perf-report.mjs`](../../scripts/grid-perf-report.mjs) afterwards to turn them into a markdown report. Its heading carries an overall status, with the table of results collapsed below it:
+
+- 🔴 a benchmark averaged below its target FPS
+- 🟡 a benchmark averaged below 50 FPS, or the run did not complete
+- 🟢 everything else
 
 The `Build and End-to-end Tests` workflow runs this suite in chromium after the e2e matrix and publishes the report to the job summary, an artifact, and a PR comment. Runner timings are noisy, so the job never fails the build.
 
