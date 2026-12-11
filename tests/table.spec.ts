@@ -377,6 +377,39 @@ test.describe('tests simple table operations', () => {
       '47',
       '51',
     ]);
+
+    // Sort from the advanced filter dialog (x column is still focused)
+    await page
+      .locator('.iris-grid .grid-wrapper button.advanced-filter-button')
+      .first()
+      .click();
+    const advancedFilterCreator = page.locator('.advanced-filter-creator');
+    await expect(advancedFilterCreator).toHaveCount(1);
+
+    const sortDescending = advancedFilterCreator.getByRole('button', {
+      name: 'Sort x Descending',
+    });
+    await sortDescending.click();
+    // The active state is derived from the model sort, so it confirms the
+    // sort reached the model rather than just toggling the button
+    await expect(sortDescending).toHaveClass(/active/);
+    await waitForLoadingDone(page);
+
+    await advancedFilterCreator.locator('button:has-text("Done")').click();
+    await expect(advancedFilterCreator).toHaveCount(0);
+
+    // Sorting keeps both filters and reverses the order
+    await expectGridRowCount(grid, 32);
+    await expectColumnCellTexts(grid, 'x', [
+      '97',
+      '96',
+      '95',
+      '91',
+      '90',
+      '89',
+      '88',
+      '84',
+    ]);
   });
 });
 

@@ -155,6 +155,70 @@ describe('advanced filter tests', () => {
   });
 });
 
+describe('setAdvancedFilterInMap', () => {
+  const options = {
+    filterItems: [{ selectedType: 'eq', value: 'a' }],
+    filterOperators: [],
+    invertSelection: true,
+    selectedValues: [],
+  };
+
+  it('returns the same map when the options already match', () => {
+    const filters = new Map([
+      [0, { filter: irisGridTestUtils.makeFilter(), options }],
+    ]);
+
+    const result = IrisGridUtils.setAdvancedFilterInMap(
+      filters,
+      0,
+      irisGridTestUtils.makeFilter(),
+      { ...options, filterItems: [{ selectedType: 'eq', value: 'a' }] }
+    );
+
+    expect(result).toBe(filters);
+  });
+
+  it('returns the same map when clearing a column with no filter', () => {
+    const filters = new Map();
+
+    expect(
+      IrisGridUtils.setAdvancedFilterInMap(filters, 0, null, options)
+    ).toBe(filters);
+  });
+
+  it('replaces an entry whose condition failed to hydrate', () => {
+    const filters = new Map([[0, { filter: null, options }]]);
+    const filter = irisGridTestUtils.makeFilter();
+
+    const result = IrisGridUtils.setAdvancedFilterInMap(
+      filters,
+      0,
+      filter,
+      options
+    );
+
+    expect(result).not.toBe(filters);
+    expect(result.get(0)?.filter).toBe(filter);
+  });
+
+  it('sets and clears a filter without mutating the input', () => {
+    const filters = new Map();
+    const filter = irisGridTestUtils.makeFilter();
+
+    const set = IrisGridUtils.setAdvancedFilterInMap(
+      filters,
+      0,
+      filter,
+      options
+    );
+    const cleared = IrisGridUtils.setAdvancedFilterInMap(set, 0, null, options);
+
+    expect(filters.size).toBe(0);
+    expect(set.get(0)).toEqual({ filter, options });
+    expect(cleared.size).toBe(0);
+  });
+});
+
 describe('sort exporting/importing', () => {
   it('exports/imports empty sort', () => {
     const sort = [];

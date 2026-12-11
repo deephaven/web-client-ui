@@ -462,6 +462,118 @@ describe('IrisGridMetricCalculator', () => {
     });
   });
 
+  describe('getAdvancedFilterColumns', () => {
+    it('returns the visible columns', () => {
+      const visibleColumns = [2, 3, 4];
+      const metrics = createMockProxy<GridMetrics>({ visibleColumns });
+
+      expect(calculator.getAdvancedFilterColumns(state, metrics)).toBe(
+        visibleColumns
+      );
+    });
+  });
+
+  describe('getAdvancedFilterMenuCoordinates', () => {
+    const metrics = createMockProxy<GridMetrics>({
+      gridX: 10,
+      gridY: 90,
+      columnHeaderHeight: 60,
+      allColumnXs: new Map([
+        [0, 100],
+        [1, 250],
+      ]),
+      allColumnWidths: new Map([
+        [0, 150],
+        [1, 0],
+      ]),
+    });
+
+    function makeState(isFilterBarShown: boolean): IrisGridMetricState {
+      return createMockProxy<IrisGridMetricState>({
+        ...state,
+        isFilterBarShown,
+        theme: { filterBarHeight: 30 } as IrisGridThemeType,
+      });
+    }
+
+    it.each([
+      { description: 'negative column index', index: -1 },
+      { description: 'column missing from metrics', index: 5 },
+      { description: 'zero width column', index: 1 },
+    ])('returns null for $description', ({ index }) => {
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          index,
+          makeState(true),
+          metrics
+        )
+      ).toBeNull();
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          index,
+          makeState(false),
+          metrics
+        )
+      ).toBeNull();
+    });
+
+    it('anchors to the advanced filter button when the filter bar is shown', () => {
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(0, makeState(true), metrics)
+      ).toEqual({
+        x: 236, // gridX (10) + columnX (100) + filter box width (151) - 25
+        y: 62, // gridY (90) - filterBarHeight (30) + 2
+        width: 21,
+        height: 23,
+      });
+    });
+
+    it('follows plugin filter input placement for columns the base does not handle', () => {
+      jest
+        .spyOn(calculator, 'getFilterInputCoordinates')
+        .mockImplementation((index, ...args) =>
+          index === -1
+            ? { x: 400, y: 30, width: 80, height: 29 }
+            : IrisGridMetricCalculator.prototype.getFilterInputCoordinates.call(
+                calculator,
+                index,
+                ...args
+              )
+        );
+
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          -1,
+          makeState(true),
+          metrics
+        )
+      ).toEqual({ x: 455, y: 32, width: 21, height: 23 });
+      // Header anchoring for special columns is still left to plugins
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          -1,
+          makeState(false),
+          metrics
+        )
+      ).toBeNull();
+    });
+
+    it('anchors to the column header when the filter bar is hidden', () => {
+      expect(
+        calculator.getAdvancedFilterMenuCoordinates(
+          0,
+          makeState(false),
+          metrics
+        )
+      ).toEqual({
+        x: 110, // gridX (10) + columnX (100)
+        y: 0,
+        width: 150,
+        height: 60,
+      });
+    });
+  });
+
   describe('getScrollLeftForColumn', () => {
     it.each([
       {
