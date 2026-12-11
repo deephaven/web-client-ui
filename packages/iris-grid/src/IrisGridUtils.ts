@@ -8,6 +8,7 @@ import {
   type MoveOperation,
   type VisibleIndex,
 } from '@deephaven/grid';
+import deepEqual from 'fast-deep-equal';
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import {
   DateUtils,
@@ -670,6 +671,44 @@ class IrisGridUtils {
     }
 
     return filters;
+  }
+
+  /**
+   * Set or clear the advanced filter for a column.
+   * The options identify the filter: setting a filter whose options equal the
+   * applied entry's options is a no-op, regardless of the condition passed.
+   * @param advancedFilters The current advanced filters
+   * @param modelIndex The model index of the column
+   * @param filter The filter to set, or null to clear the column's filter
+   * @param options The options the filter was built from
+   * @returns A new map with the change applied, or `advancedFilters` itself
+   * if the change is a no-op
+   */
+  static setAdvancedFilterInMap(
+    advancedFilters: ReadonlyAdvancedFilterMap,
+    modelIndex: ModelIndex,
+    filter: DhType.FilterCondition | null,
+    options: AdvancedFilterOptions
+  ): ReadonlyAdvancedFilterMap {
+    const existingFilter = advancedFilters.get(modelIndex);
+    // A hydrated entry can have a null condition if it failed to build, so
+    // equal options are only a no-op when a condition is already applied
+    const isUnchanged =
+      filter == null
+        ? existingFilter == null
+        : existingFilter?.filter != null &&
+          deepEqual(existingFilter.options, options);
+    if (isUnchanged) {
+      return advancedFilters;
+    }
+
+    const newAdvancedFilters = new Map(advancedFilters);
+    if (filter == null) {
+      newAdvancedFilters.delete(modelIndex);
+    } else {
+      newAdvancedFilters.set(modelIndex, { filter, options });
+    }
+    return newAdvancedFilters;
   }
 
   /**

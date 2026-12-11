@@ -433,10 +433,15 @@ class AdvancedFilterCreator extends PureComponent<
     const { column, onFilterChange, model, tableUtils } = this.props;
     const { formatter } = model;
 
-    const items = filterItems.filter(
-      ({ selectedType, value }) =>
-        selectedType != null && value != null && value !== ''
-    ) as FilterItem[];
+    const items = filterItems
+      .filter(
+        ({ selectedType, value }) =>
+          selectedType != null && value != null && value !== ''
+      )
+      .map(({ selectedType, value }) => ({
+        selectedType,
+        value,
+      })) as FilterItem[];
 
     const operators = filterOperators
       .filter(

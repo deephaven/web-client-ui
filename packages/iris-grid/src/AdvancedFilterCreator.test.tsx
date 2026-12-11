@@ -41,6 +41,7 @@ function makeAdvancedFilterCreatorWrapper(
     formatter?: Formatter;
     isMaximized?: boolean;
     onToggleMaximize?: () => void;
+    onFilterChange?: () => void;
   } = {}
 ) {
   const {
@@ -51,6 +52,7 @@ function makeAdvancedFilterCreatorWrapper(
     formatter,
     isMaximized,
     onToggleMaximize,
+    onFilterChange,
   } = {
     tableUtils: new TableUtils(dh),
     options: {
@@ -64,6 +66,7 @@ function makeAdvancedFilterCreatorWrapper(
     formatter: new Formatter(dh),
     isMaximized: false,
     onToggleMaximize: () => null,
+    onFilterChange: () => null,
     ...overrides,
   };
 
@@ -72,7 +75,7 @@ function makeAdvancedFilterCreatorWrapper(
       model={model}
       column={column}
       formatter={formatter}
-      onFilterChange={() => null}
+      onFilterChange={onFilterChange}
       onSortChange={() => null}
       onDone={() => null}
       options={options}
@@ -123,6 +126,25 @@ it('marks maximize button active when isMaximized is true', () => {
 
   expect(maximizeButton).not.toBeNull();
   expect(maximizeButton?.classList.contains('active')).toBe(true);
+});
+
+it('sends options without the internal filter item keys on done', () => {
+  const onFilterChange = jest.fn();
+  const options: AdvancedFilterOptions = {
+    filterItems: [{ selectedType: 'eq', value: 'a' }],
+    filterOperators: [],
+    invertSelection: true,
+    selectedValues: [],
+  };
+  const { getByText } = makeAdvancedFilterCreatorWrapper({
+    onFilterChange,
+    options,
+  });
+
+  fireEvent.click(getByText('Done'));
+
+  expect(onFilterChange).toHaveBeenCalledTimes(1);
+  expect(onFilterChange.mock.calls[0][2]).toStrictEqual(options);
 });
 
 // jest.mock('./AdvancedFilterCreatorFilterItem', () =>
