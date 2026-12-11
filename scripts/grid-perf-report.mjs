@@ -10,8 +10,8 @@
  * results from a failed run.
  *
  * The heading carries an overall status: red when any benchmark averages below
- * its target FPS, yellow when any averages below WARN_FPS or the run was
- * incomplete, green otherwise.
+ * its target FPS, yellow when any averages less than WARN_TARGET_RATIO times
+ * its target or the run was incomplete, green otherwise.
  *
  * Writes the report to stdout, to test-results/grid-perf-report.md, and to
  * $GITHUB_STEP_SUMMARY when running in a GitHub action.
@@ -83,15 +83,19 @@ if (results.size === 0) {
 const percent = (count, total) =>
   total === 0 ? '0.0%' : `${((count / total) * 100).toFixed(1)}%`;
 
-/** Benchmarks that meet their target but average below this are still flagged */
-const WARN_FPS = 50;
+/**
+ * Benchmarks that meet their target by less than this factor are still flagged.
+ * Targets differ by workload, so a fixed FPS cutoff would always flag the
+ * heaviest benchmarks.
+ */
+const WARN_TARGET_RATIO = 1.75;
 
 /** @typedef {'pass' | 'warn' | 'fail'} Status */
 
 /** @type {Record<Status, { icon: string; label: string }>} */
 const STATUSES = {
   pass: { icon: '🟢', label: 'OK' },
-  warn: { icon: '🟡', label: `Below ${WARN_FPS}` },
+  warn: { icon: '🟡', label: 'Near target' },
   fail: { icon: '🔴', label: '**Below target**' },
 };
 
@@ -101,7 +105,7 @@ const STATUSES = {
  */
 function getStatus(result) {
   if (result.fps < result.minFps) return 'fail';
-  if (result.fps < WARN_FPS) return 'warn';
+  if (result.fps < result.minFps * WARN_TARGET_RATIO) return 'warn';
   return 'pass';
 }
 
@@ -155,9 +159,7 @@ const report = `### ${STATUSES[overallStatus].icon} Grid scroll performance
 
 ${incompleteWarning}${results.size} benchmark${
   results.size === 1 ? '' : 's'
-}: ${counts.pass} OK, ${counts.warn} below ${WARN_FPS} FPS, ${
-  counts.fail
-} below target.
+}: ${counts.pass} OK, ${counts.warn} near target, ${counts.fail} below target.
 
 <details>
 <summary>Benchmark results</summary>
@@ -166,7 +168,7 @@ ${incompleteWarning}${results.size} benchmark${
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 ${rows.map(row => `| ${row} |`).join('\n')}
 
-FPS on shared CI runners is noisy, so treat these numbers as a trend rather than a pass/fail gate.
+A benchmark is near target when it averages less than ${WARN_TARGET_RATIO}× its target FPS. FPS on shared CI runners is noisy, so treat these numbers as a trend rather than a pass/fail gate.
 
 </details>
 `;
