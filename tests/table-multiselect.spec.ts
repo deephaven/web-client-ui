@@ -12,6 +12,40 @@ const rowHeight = 19;
 const columnHeight = 30;
 const filterHeight = 35;
 
+// DEBUG2 so the IrisGrid filter, viewport, and model update logs are captured
+const DIAGNOSTIC_LOG_LEVEL = 4;
+
+// Globals exposed by @deephaven/log's logInit in the app
+type LogWindow = Window & {
+  DHLog?: { setLogLevel: (level: number) => void };
+  DHLogHistory?: { getFormattedHistory: () => string };
+};
+
+/**
+ * Raise the app log level so a failing run records the grid's filter and
+ * viewport history. The production build only records INFO and above.
+ */
+async function enableDiagnosticLogging(page: Page) {
+  await page.evaluate(level => {
+    (window as LogWindow).DHLog?.setLogLevel(level);
+  }, DIAGNOSTIC_LOG_LEVEL);
+}
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus) {
+    return;
+  }
+  const logHistory = await page
+    .evaluate(
+      () => (window as LogWindow).DHLogHistory?.getFormattedHistory() ?? ''
+    )
+    .catch((e: unknown) => `Unable to read log history: ${e}`);
+  await testInfo.attach('app-log-history', {
+    body: logHistory,
+    contentType: 'text/plain',
+  });
+});
+
 async function waitForLoadingDone(
   page: Page,
   loadingLocator = '.iris-grid .iris-grid-loading-status'
@@ -106,6 +140,7 @@ function runMultiSelectFilter(
 ) {
   test(`multiselect ${columnType} filters`, async ({ page }) => {
     await gotoPage(page, '');
+    await enableDiagnosticLogging(page);
     await openTable(page, `multiselect_${columnType}`);
     const gridLocation = await getGridLocation(page);
     if (gridLocation === null) {
