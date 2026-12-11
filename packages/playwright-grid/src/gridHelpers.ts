@@ -468,23 +468,6 @@ export async function getCellBackgroundColor(
 ): Promise<string> {
   const canvas = await resolveGridCanvas(grid);
   const rect = await getCellRect(canvas, column, row);
-  return sampleCellBackground(canvas, column, row, rect);
-}
-
-/**
- * Read the background colour of a cell from the canvas at its bounds.
- * @param canvas Locator for the grid canvas
- * @param column Column of the cell, for the error message
- * @param row Visible row index of the cell, for the error message
- * @param rect Bounds of the cell, relative to the top left of the canvas
- * @returns The colour as `#rrggbb`, or `#rrggbbaa` if it is not opaque
- */
-async function sampleCellBackground(
-  canvas: Locator,
-  column: ColumnRef,
-  row: number,
-  rect: GridA11yRect
-): Promise<string> {
   // The rect is clipped to what is on screen, so a sliver of a cell would put
   // the sample point outside of it
   if (rect.width <= BACKGROUND_SAMPLE_OFFSET * 2) {
@@ -497,50 +480,6 @@ async function sampleCellBackground(
     rect.x + BACKGROUND_SAMPLE_OFFSET,
     rect.y + rect.height / 2
   );
-}
-
-/**
- * Get the background colour painted in every cell of a column currently in the
- * viewport, read from the canvas pixels. See `getCellBackgroundColor` for what
- * the colour includes.
- * The rows and their bounds come from a single read of the snapshot, so a
- * viewport change while reading, e.g. the grid resizing, cannot leave a row
- * that is no longer in the snapshot to be looked up. Returns an empty map when
- * the column is not in the viewport, so it can be polled while data loads.
- * @param grid Locator for the grid canvas or an element containing it
- * @param column Column to read, by visible index or header text
- * @returns The colours by visible row index, in visible order
- */
-export async function getColumnCellBackgroundColors(
-  grid: Locator,
-  column: ColumnRef
-): Promise<Map<number, string>> {
-  const canvas = await resolveGridCanvas(grid);
-  const snapshot = await showSnapshot(canvas);
-  const columnIndex = await resolveColumn(snapshot, column);
-  if (columnIndex == null) {
-    return new Map();
-  }
-  const cells = await snapshot
-    .locator(`tbody [${ATTRIBUTES.row}][${ATTRIBUTES.column}="${columnIndex}"]`)
-    .evaluateAll(
-      (elements, attributes) =>
-        elements.map(element => ({
-          row: Number(element.getAttribute(attributes.row)),
-          rect: element.getAttribute(attributes.rect),
-        })),
-      { row: ATTRIBUTES.row, rect: ATTRIBUTES.rect }
-    );
-  const colors = await Promise.all(
-    cells.map(async ({ row, rect }) => {
-      const parsedRect = parseRect(rect);
-      if (parsedRect == null) {
-        throw new Error(`Cell (${column}, ${row}) has no ${ATTRIBUTES.rect}.`);
-      }
-      return sampleCellBackground(canvas, column, row, parsedRect);
-    })
-  );
-  return new Map(cells.map(({ row }, i) => [row, colors[i]]));
 }
 
 /**

@@ -73,7 +73,6 @@ expect(await getCellBackgroundColor(grid, 'Key', 5)).not.toBe(before);
 | `getCellRect(grid, column, row)`                 | The bounds of a cell, relative to the top left of the canvas                |
 | `getCellLocation(grid, column, row)`             | The centre of a cell in page coordinates, for `page.mouse` actions          |
 | `getCellBackgroundColor(grid, column, row)`      | The background colour painted in a cell, read from the canvas pixels        |
-| `getColumnCellBackgroundColors(grid, column)`    | The background colour of every cell in a column in the viewport, by row     |
 | `getCanvasColor(grid, x, y)`                     | The colour painted at a point, relative to the top left of the canvas       |
 | `clickCell(grid, column, row, options?)`         | Click the centre of a cell                                                  |
 | `getColumnHeaderText(grid, column)`              | The text of a column header                                                 |
