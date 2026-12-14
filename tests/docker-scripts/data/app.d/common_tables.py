@@ -54,7 +54,8 @@ ordered_int_and_offset = empty_table(20).update(
 )
 
 # Text filters (table-text-filters.spec.ts): mixed case, regex characters that
-# must match literally, and a null row that only the "not" filters keep
+# must match literally, a multi-line value, and a null row that only the "not"
+# filters keep
 text_filter_table = new_table(
     [
         string_col(
@@ -71,6 +72,7 @@ text_filter_table = new_table(
                 "aXb",
                 "Price (USD)",
                 "50% done",
+                "line one\nAlpha two",
                 None,
             ],
         )

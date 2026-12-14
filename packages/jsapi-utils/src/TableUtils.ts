@@ -17,7 +17,16 @@ import {
 } from '@deephaven/utils';
 import DateUtils from './DateUtils';
 import { type ColumnName } from './Formatter';
-import { createValueFilter, type FilterConditionFactory } from './FilterUtils';
+import {
+  createContainsFilterCondition,
+  createEndsWithFilterCondition,
+  createNotContainsFilterCondition,
+  createNotEndsWithFilterCondition,
+  createNotStartsWithFilterCondition,
+  createStartsWithFilterCondition,
+  createValueFilter,
+  type FilterConditionFactory,
+} from './FilterUtils';
 import { getSize } from './ViewportDataUtils';
 
 const log = Log.module('TableUtils');
@@ -1264,82 +1273,26 @@ export class TableUtils {
     value = TableUtils.unescapeQuickTextFilter(value);
 
     switch (operation) {
-      case '~': {
-        return filter
-          .isNull()
-          .not()
-          .and(
-            filter.invoke(
-              'matches',
-              dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E.*`)
-            )
-          );
-      }
+      case '~':
+        return createContainsFilterCondition(dh, column, value, true);
       case '!~':
-        return filter
-          .isNull()
-          .or(
-            filter
-              .invoke(
-                'matches',
-                dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E.*`)
-              )
-              .not()
-          );
+        return createNotContainsFilterCondition(dh, column, value, true);
       case '!=':
         if (prefix === '*') {
-          // Does not end with
-          return filter
-            .isNull()
-            .or(
-              filter
-                .invoke(
-                  'matches',
-                  dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E$`)
-                )
-                .not()
-            );
+          return createNotEndsWithFilterCondition(dh, column, value, true);
         }
         if (suffix === '*') {
-          // Does not start with
-          return filter
-            .isNull()
-            .or(
-              filter
-                .invoke(
-                  'matches',
-                  dh.FilterValue.ofString(`(?s)(?i)^\\Q${value}\\E.*`)
-                )
-                .not()
-            );
+          return createNotStartsWithFilterCondition(dh, column, value, true);
         }
         return filter.notEqIgnoreCase(
           dh.FilterValue.ofString(value.toLowerCase())
         );
       case '=':
         if (prefix === '*') {
-          // Ends with
-          return filter
-            .isNull()
-            .not()
-            .and(
-              filter.invoke(
-                'matches',
-                dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E$`)
-              )
-            );
+          return createEndsWithFilterCondition(dh, column, value, true);
         }
         if (suffix === '*') {
-          // Starts with
-          return filter
-            .isNull()
-            .not()
-            .and(
-              filter.invoke(
-                'matches',
-                dh.FilterValue.ofString(`(?s)(?i)^\\Q${value}\\E.*`)
-              )
-            );
+          return createStartsWithFilterCondition(dh, column, value, true);
         }
         return filter.eqIgnoreCase(
           dh.FilterValue.ofString(value.toLowerCase())
@@ -1686,46 +1639,13 @@ export class TableUtils {
       case FilterType.isNull:
         return filter.isNull();
       case FilterType.contains:
-        return filter
-          .isNull()
-          .not()
-          .and(
-            filter.invoke(
-              'matches',
-              dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E.*`)
-            )
-          );
+        return createContainsFilterCondition(dh, column, value, true);
       case FilterType.notContains:
-        return filter
-          .isNull()
-          .or(
-            filter
-              .invoke(
-                'matches',
-                dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E.*`)
-              )
-              .not()
-          );
+        return createNotContainsFilterCondition(dh, column, value, true);
       case FilterType.startsWith:
-        return filter
-          .isNull()
-          .not()
-          .and(
-            filter.invoke(
-              'matches',
-              dh.FilterValue.ofString(`(?s)(?i)^\\Q${value}\\E.*`)
-            )
-          );
+        return createStartsWithFilterCondition(dh, column, value, true);
       case FilterType.endsWith:
-        return filter
-          .isNull()
-          .not()
-          .and(
-            filter.invoke(
-              'matches',
-              dh.FilterValue.ofString(`(?s)(?i).*\\Q${value}\\E$`)
-            )
-          );
+        return createEndsWithFilterCondition(dh, column, value, true);
       case FilterType.in:
       case FilterType.inIgnoreCase:
       case FilterType.notIn:

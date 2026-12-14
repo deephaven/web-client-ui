@@ -24,6 +24,8 @@ import {
 
 const COLUMN = 'Name';
 const NULL = 'null';
+/** Contains "Alpha" only after a newline, which "does not contain" must still see */
+const MULTI_LINE = 'line one\nAlpha two';
 
 const ALL = [
   'Alpha',
@@ -37,6 +39,7 @@ const ALL = [
   'aXb',
   'Price (USD)',
   '50% done',
+  MULTI_LINE,
   NULL,
 ];
 
@@ -48,6 +51,7 @@ const CONTAINS_ALPHA = [
   'Alpha Soup',
   'tail Alpha',
   'tail alpha',
+  MULTI_LINE,
 ];
 
 /** Rows starting with "alpha", in any case */
@@ -198,9 +202,10 @@ test('advanced filters match case-insensitively and literally', async ({
   }
 });
 
-// table-multiselect.spec.ts covers the cell menu's case sensitivity; this only
-// checks that regex characters in the cell value match literally
-test('cell menu starts with and ends with match literally', async ({
+// table-multiselect.spec.ts covers the cell menu's case sensitivity; this
+// checks that regex characters in the cell value match literally, and that
+// "does not contain" excludes a multi-line value
+test('cell menu text filters match literally and across lines', async ({
   page,
 }) => {
   await cellFilter(page, ALL.indexOf('a.b'), 'text starts with');
@@ -209,4 +214,12 @@ test('cell menu starts with and ends with match literally', async ({
 
   await cellFilter(page, ALL.indexOf('Price (USD)'), 'text ends with');
   await expectRows(page, ['Price (USD)']);
+  await clearFilters(page);
+
+  // Case-sensitive, so only the rows with "Alpha" are excluded
+  await cellFilter(page, ALL.indexOf('Alpha'), 'text does not contain');
+  await expectRows(
+    page,
+    allExcept(['Alpha', 'Alpha Soup', 'tail Alpha', MULTI_LINE])
+  );
 });
