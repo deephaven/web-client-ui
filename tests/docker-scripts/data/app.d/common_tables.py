@@ -52,3 +52,27 @@ ordered_int_and_offset = empty_table(20).update(
         "MyInt2=(i+200)",
     ]
 )
+
+# Text filters (table-text-filters.spec.ts): mixed case, regex characters that
+# must match literally, and a null row that only the "not" filters keep
+text_filter_table = new_table(
+    [
+        string_col(
+            "Name",
+            [
+                "Alpha",
+                "ALPHA beta",
+                "alphabet",
+                "Alpha Soup",
+                "tail Alpha",
+                "tail alpha",
+                "Beta",
+                "a.b",
+                "aXb",
+                "Price (USD)",
+                "50% done",
+                None,
+            ],
+        )
+    ]
+)
