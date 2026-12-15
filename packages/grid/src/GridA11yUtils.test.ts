@@ -747,6 +747,17 @@ describe('createGridA11ySnapshot', () => {
     ).toEqual([expect.objectContaining({ text: '2,1', isSelected: false })]);
   });
 
+  it('looks up the cursor row once', () => {
+    const model = new MockGridModel({ rowCount: 100, columnCount: 3 });
+    const selection = rangedSelection([], model).withCursor(1, 2);
+    const getCursorRow = jest.fn(() => 1);
+    Object.defineProperty(selection, 'cursorRow', { get: getCursorRow });
+
+    createGridA11ySnapshot(model, makeMetrics(), selection);
+
+    expect(getCursorRow).toHaveBeenCalledTimes(1);
+  });
+
   it('marks no cells without a selection', () => {
     const model = new MockGridModel({ rowCount: 100, columnCount: 3 });
     const { rows } = createGridA11ySnapshot(model, makeMetrics());

@@ -465,6 +465,10 @@ export function createGridA11ySnapshot(
   const floatingColumns = new Set(metrics.floatingColumns);
   const floatingRows = new Set(metrics.floatingRows);
 
+  // Selections can search the viewport to find the cursor row, so only read it once
+  const cursorColumn = selection?.cursorColumn;
+  const cursorRow = selection?.cursorRow;
+
   // Hidden columns and rows are collapsed to nothing on screen, so leave them
   // out rather than describing something the user cannot see
   // Floating columns/rows are pinned to the edges of the grid and can also
@@ -551,8 +555,7 @@ export function createGridA11ySnapshot(
         text: model.textForCell(modelColumn, modelRow),
         rect,
         isSelected: selection?.isCellSelected(column, row) ?? false,
-        isCursor:
-          selection?.cursorColumn === column && selection?.cursorRow === row,
+        isCursor: cursorColumn === column && cursorRow === row,
       });
     });
     // A row with nothing left after clipping is entirely covered by the frozen
