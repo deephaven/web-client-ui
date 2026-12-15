@@ -8,9 +8,10 @@ import {
 } from '@deephaven/grid';
 
 function SelectionModeExample(): JSX.Element {
-  const [model] = useState(() => new MockGridModel());
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('single');
   const [autoSelectRow, setAutoSelectRow] = useState(true);
+  const [isEditable, setIsEditable] = useState(false);
+  const model = useMemo(() => new MockGridModel({ isEditable }), [isEditable]);
   const theme = useMemo<Partial<GridThemeType>>(
     () => ({ autoSelectRow }),
     [autoSelectRow]
@@ -31,6 +32,9 @@ function SelectionModeExample(): JSX.Element {
         </RadioGroup>
         <Switch isSelected={autoSelectRow} onChange={setAutoSelectRow}>
           Select whole rows
+        </Switch>
+        <Switch isSelected={isEditable} onChange={setIsEditable}>
+          Editable
         </Switch>
       </Flex>
       <Grid model={model} theme={theme} selectionMode={selectionMode} />

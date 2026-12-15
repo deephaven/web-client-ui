@@ -1,5 +1,14 @@
 /* eslint-disable no-await-in-loop */
 import { expect, test } from '@playwright/test';
+import {
+  clickCell,
+  getCellLocation,
+  getCursorCell,
+  getGridDescription,
+  getSelectedCells,
+  getSelectedRows,
+  waitForGrid,
+} from '@deephaven/playwright-grid';
 
 const sampleSectionIds: string[] = [
   'sample-section-typography',
@@ -37,7 +46,6 @@ const sampleSectionIds: string[] = [
   'sample-section-grids-data-bar',
   'sample-section-grids-quadrillion',
   'sample-section-grids-async',
-  'sample-section-grids-selection-mode',
   'sample-section-grids-tree',
   'sample-section-grids-iris',
   'sample-section-grids-iris-compact',
@@ -249,4 +257,109 @@ test('Dialog with Picker regression test', async ({ page }) => {
   await listbox.getByRole('option', { name: 'Banana' }).click();
   await expect(listbox).toBeHidden();
   await expect(picker).toContainText('Banana');
+});
+
+test.describe('Grid selection mode', () => {
+  const sectionId = 'sample-section-grids-selection-mode';
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto(`/ide/styleguide?isolateSection=true#${sectionId}`);
+    const grid = page.locator(`#${sectionId} canvas.grid-canvas`);
+    await expect(grid).toBeVisible({ timeout: 45000 });
+    await waitForGrid(grid);
+  });
+
+  // The description leaves the selection out when nothing is selected
+  [
+    {
+      mode: 'Multiple',
+      clicked: [1],
+      extended: [1, 2, 3, 4],
+      dragged: [1, 2, 3],
+      all: / 1000000000 rows selected\. /,
+    },
+    {
+      mode: 'Single',
+      clicked: [1],
+      extended: [4],
+      dragged: [1],
+      all: / 1 row selected\. /,
+    },
+    {
+      mode: 'None',
+      clicked: [],
+      extended: [],
+      dragged: [],
+      all: / columns\. Showing /,
+    },
+  ].forEach(({ mode, clicked, extended, dragged, all }) => {
+    test(`${mode} limits which rows the user can select`, async ({ page }) => {
+      const section = page.locator(`#${sectionId}`);
+      const grid = section.locator('canvas.grid-canvas');
+      const radio = section.getByRole('radio', { name: mode });
+      await radio.click();
+      await expect(radio).toBeChecked();
+
+      await test.step('Click', async () => {
+        await clickCell(grid, 1, 1);
+        await expect
+          .poll(() => getCursorCell(grid))
+          .toEqual({ column: 1, row: 1 });
+        expect(await getSelectedRows(grid)).toEqual(clicked);
+      });
+
+      await test.step('Shift click', async () => {
+        await clickCell(grid, 1, 4, { modifiers: ['Shift'] });
+        await expect.poll(() => getSelectedRows(grid)).toEqual(extended);
+      });
+
+      await test.step('Drag', async () => {
+        const start = await getCellLocation(grid, 2, 1);
+        const end = await getCellLocation(grid, 2, 3);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(() => getSelectedRows(grid)).toEqual(dragged);
+      });
+
+      await test.step('Select all', async () => {
+        await page.keyboard.press('ControlOrMeta+a');
+        await expect.poll(() => getGridDescription(grid)).toMatch(all);
+      });
+    });
+  });
+
+  test('Single selects one cell when not selecting whole rows', async ({
+    page,
+  }) => {
+    const section = page.locator(`#${sectionId}`);
+    const grid = section.locator('canvas.grid-canvas');
+    await section.getByRole('switch', { name: 'Select whole rows' }).click();
+
+    await clickCell(grid, 1, 1);
+    await expect
+      .poll(() => getSelectedCells(grid))
+      .toEqual([{ column: 1, row: 1 }]);
+
+    await clickCell(grid, 3, 4, { modifiers: ['Shift'] });
+    await expect
+      .poll(() => getSelectedCells(grid))
+      .toEqual([{ column: 3, row: 4 }]);
+  });
+
+  test('None moves the cursor with the keyboard without selecting', async ({
+    page,
+  }) => {
+    const section = page.locator(`#${sectionId}`);
+    const grid = section.locator('canvas.grid-canvas');
+    await section.getByRole('radio', { name: 'None' }).click();
+
+    await clickCell(grid, 2, 2);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => getCursorCell(grid)).toEqual({ column: 2, row: 3 });
+    await page.keyboard.press('Tab');
+    await expect.poll(() => getCursorCell(grid)).toEqual({ column: 3, row: 3 });
+    expect(await getSelectedCells(grid)).toEqual([]);
+  });
 });

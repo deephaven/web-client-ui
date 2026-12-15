@@ -72,8 +72,10 @@ function Grids(): ReactElement {
           <AsyncExample />
         </SampleSection>
         <h2 className="ui-title">Selection Mode</h2>
+        {/* Covered by the selection mode e2e tests rather than a screenshot */}
         <SampleSection
           name="grids-selection-mode"
+          className={SAMPLE_SECTION_E2E_IGNORE}
           component={Flex}
           height={500}
         >
