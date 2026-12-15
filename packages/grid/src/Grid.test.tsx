@@ -1479,6 +1479,53 @@ describe('selection mode', () => {
       expectRanges(component, [new GridRange(3, 5, 3, 5)]);
     });
   });
+
+  describe.each<SelectionMode>(['single', 'none'])(
+    'with selection mode %s and several rows already selected',
+    selectionMode => {
+      // The selection starts at the cursor and ends 20 rows below it
+      function makeComponent() {
+        const component = makeGridComponent(undefined, defaultTheme, {
+          selectionMode,
+        });
+        mouseClick(3, 5, component);
+        act(() => component.setSelectedRanges([new GridRange(3, 5, 4, 25)]));
+        return component;
+      }
+
+      it.each([
+        ['Shift+ArrowDown', arrowDown, 3, 6],
+        ['Shift+ArrowUp', arrowUp, 3, 4],
+        ['Shift+ArrowRight', arrowRight, 4, 5],
+        ['Shift+ArrowLeft', arrowLeft, 2, 5],
+      ])('moves from the cursor with %s', (_, press, column, row) => {
+        const component = makeComponent();
+        press(component, { shiftKey: true });
+        expectCursor(component, column, row);
+      });
+
+      it('moves from the cursor with Ctrl+Shift+ArrowLeft', () => {
+        const component = makeComponent();
+        arrowLeft(component, { ctrlKey: true, shiftKey: true });
+        expectCursor(component, 0, 5);
+      });
+
+      it.each([
+        ['PageDown', false],
+        ['Shift+PageDown', true],
+      ])('moves one page from the cursor with %s', (_, shiftKey) => {
+        const component = makeComponent();
+        pageDown(component, { shiftKey });
+        const { cursorRow } = component.state.selection;
+
+        const clicked = makeGridComponent();
+        mouseClick(3, 5, clicked);
+        pageDown(clicked);
+        expectCursor(component, 3, clicked.state.selection.cursorRow);
+        expect(cursorRow).toBeGreaterThan(5);
+      });
+    }
+  );
 });
 
 describe('mac specific shortcut tests', () => {

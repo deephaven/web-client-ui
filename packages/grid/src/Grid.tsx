@@ -1599,9 +1599,11 @@ class Grid extends PureComponent<GridProps, GridState> {
    */
   private handleKeyPage(mode: GestureMode, direction: 1 | -1): void {
     const { selection } = this.state;
-    const { cursorColumn, selectionEndRow } = selection;
-    if (selectionEndRow == null) return;
-    const row = selectionEndRow;
+    const { selectionMode } = this.props;
+    const { cursorColumn, cursorRow, selectionEndRow } = selection;
+    // Only multiple selection extends, so otherwise page from the cursor
+    const row = selectionMode === 'multiple' ? selectionEndRow : cursorRow;
+    if (row == null) return;
 
     const metricState = this.getMetricState();
     const { bottomVisible, topVisible, hasHorizontalBar, rowCount, lastTop } =

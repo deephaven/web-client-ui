@@ -140,8 +140,10 @@ class SelectionKeyHandler extends KeyHandler {
 
     const { cursorRow, cursorColumn, selectionEndColumn, selectionEndRow } =
       grid.state.selection;
-    const column = isShiftKey ? selectionEndColumn : cursorColumn;
-    const row = isShiftKey ? selectionEndRow : cursorRow;
+    // Only multiple selection extends, so otherwise Shift moves from the cursor
+    const isExtending = isShiftKey && grid.props.selectionMode === 'multiple';
+    const column = isExtending ? selectionEndColumn : cursorColumn;
+    const row = isExtending ? selectionEndRow : cursorRow;
 
     // Ctrl+Arrow is an exception to the mode returned by gestureModeFromModifiers
     // It jumps to the edge of the grid in the arrow direction, and replaces the selection.
