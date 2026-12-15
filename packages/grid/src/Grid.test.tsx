@@ -1161,6 +1161,33 @@ describe('selection mode', () => {
       expectRanges(component, [new GridRange(1, 1, 1, 1)]);
     });
 
+    it('lets Tab leave the grid after pressing Escape', () => {
+      const component = makeComponentWithSelection();
+      mouseClick(3, 5, component);
+      // fireEvent returns false when the grid prevents the browser's default
+      const tab = (shiftKey = false) =>
+        fireEvent.keyDown(component.canvas!, { key: 'Tab', shiftKey });
+      expect(tab()).toBe(false);
+
+      keyDown('Escape', component);
+
+      expect(component.state.selection.cursorRow).toBeNull();
+      expect(component.state.selection.cursorColumn).toBeNull();
+      expect(tab()).toBe(true);
+      expect(tab(true)).toBe(true);
+      expectRanges(component, [new GridRange(1, 1, 1, 1)]);
+    });
+
+    it('lets other components handle Escape', () => {
+      const component = makeComponent();
+      mouseClick(3, 5, component);
+      const onKeyDown = jest.fn();
+      document.addEventListener('keydown', onKeyDown);
+      keyDown('Escape', component);
+      document.removeEventListener('keydown', onKeyDown);
+      expect(onKeyDown).toHaveBeenCalledTimes(1);
+    });
+
     describe('other interactions still work', () => {
       it('expands a tree row by clicking without selecting it', () => {
         const model = new MockTreeGridModel();

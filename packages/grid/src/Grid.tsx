@@ -1341,6 +1341,13 @@ class Grid extends PureComponent<GridProps, GridState> {
   }
 
   /**
+   * Clears the cursor without changing the selection.
+   */
+  clearCursor(): void {
+    this.setCursor(null, null);
+  }
+
+  /**
    * Extend + commit a gesture at `cursor` and return the resulting partial
    * state. Shared by mouse click-and-release and keyboard commits.
    *

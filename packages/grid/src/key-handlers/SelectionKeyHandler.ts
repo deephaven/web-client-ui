@@ -93,12 +93,13 @@ class SelectionKeyHandler extends KeyHandler {
         return true;
       }
       case 'Escape':
-        if (
-          grid.state.selection.isEmpty() ||
-          grid.props.selectionMode === 'none'
-        ) {
+        if (grid.props.selectionMode === 'none') {
+          // Without a cursor, Tab moves focus out of the grid. The event is not
+          // consumed because the cursor may not be visible to the user.
+          grid.clearCursor();
           return false;
         }
+        if (grid.state.selection.isEmpty()) return false;
         grid.clearSelectedRanges();
         // consume the event, and stop propagation only if there were selected ranges to clear
         return { preventDefault: false, stopPropagation: true };

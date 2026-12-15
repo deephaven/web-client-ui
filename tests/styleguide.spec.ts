@@ -361,5 +361,15 @@ test.describe('Grid selection mode', () => {
     await page.keyboard.press('Tab');
     await expect.poll(() => getCursorCell(grid)).toEqual({ column: 3, row: 3 });
     expect(await getSelectedCells(grid)).toEqual([]);
+
+    // Escape lets keyboard users leave the grid
+    await page.keyboard.press('Escape');
+    await expect.poll(() => getCursorCell(grid)).toBeNull();
+    await expect(grid).toBeFocused();
+    // Nothing after the grid takes focus, so go back to the control before it
+    await page.keyboard.press('Shift+Tab');
+    await expect(
+      section.getByRole('switch', { name: 'Editable' })
+    ).toBeFocused();
   });
 });
