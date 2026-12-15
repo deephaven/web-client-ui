@@ -1547,15 +1547,15 @@ class Grid extends PureComponent<GridProps, GridState> {
    * multiple, wraps at grid edges when there is only a single cell.
    * When the resulting cursor falls outside the current selection (e.g.
    * from an initial empty state), installs a fresh single-cell selection.
-   * With selection mode `none` the user did not make the selection, so the
-   * cursor moves through the whole grid instead. With `single`, every move
-   * replaces the selection, so a larger programmatic selection collapses.
+   * Only selection mode `multiple` cycles within the selection. Otherwise the
+   * cursor moves through the whole grid: with `none` the user did not make the
+   * selection, and with `single` every move replaces it.
    */
   handleKeyAdvanceCursor(direction: SELECTION_DIRECTION): void {
     const { selection } = this.state;
     const { selectionMode } = this.props;
     const rangesToCycle =
-      selectionMode === 'none' ? selection.clear() : selection;
+      selectionMode === 'multiple' ? selection : selection.clear();
     const next = rangesToCycle.getNextCursorInDirection(
       { column: selection.cursorColumn, row: selection.cursorRow },
       direction
@@ -1645,10 +1645,17 @@ class Grid extends PureComponent<GridProps, GridState> {
       focusedRow + 1,
       halfViewportHeight
     );
+    const top = Math.min(lastTop, newTop);
     const { selectionMode } = this.props;
+    if (selectionMode === 'none') {
+      const { selection } = this.state;
+      // Tab and Enter need a whole cursor to move from
+      this.setCursor(focusedRow, selection.cursorColumn ?? 0);
+      this.setState({ top, isStuckToBottom: false });
+      return;
+    }
     this.setState(state => {
       const { cursorColumn } = state.selection;
-      const top = Math.min(lastTop, newTop);
       if (selectionMode === 'single') {
         // Select what clicking the cell would, which depends on the theme
         return {
@@ -1662,25 +1669,17 @@ class Grid extends PureComponent<GridProps, GridState> {
           ),
         };
       }
-      const isCommitted = selectionMode !== 'none';
-      // Without a selection, Tab and Enter need a whole cursor to move from
-      const column = isCommitted ? cursorColumn : cursorColumn ?? 0;
-      let newSel = state.selection;
-      if (isCommitted) {
-        newSel = newSel.withCommittedRanges([
+      const newSel = state.selection
+        .withCommittedRanges([
           new GridRange(null, focusedRow, null, focusedRow),
-        ]);
-      }
-      newSel = newSel
-        .withCursor(focusedRow, column)
-        .withSelectionEnd(focusedRow, column);
+        ])
+        .withCursor(focusedRow, cursorColumn)
+        .withSelectionEnd(focusedRow, cursorColumn);
       return {
         top,
         selection: newSel,
-        lastSelection: isCommitted ? newSel : state.lastSelection,
-        selectedRanges: isCommitted
-          ? selectionToRanges(newSel)
-          : state.selectedRanges,
+        lastSelection: newSel,
+        selectedRanges: selectionToRanges(newSel),
         isStuckToBottom: false,
       };
     });

@@ -15,6 +15,8 @@ import MockGridData from './MockGridData';
 import { type GridMetrics, type VisibleIndex } from './GridMetrics';
 import type GridModel from './GridModel';
 import { type CellInputRendererRegistry } from './GridRendererTypes';
+import { type SelectionMode } from './Selection';
+import GridTokenMouseHandler from './mouse-handlers/GridTokenMouseHandler';
 
 const defaultTheme = { ...GridTheme, autoSizeColumns: false } as GridThemeType;
 
@@ -923,6 +925,77 @@ describe('selection mode', () => {
     );
   });
 
+  it('commits the edited cell with ctrl enter when nothing is selected', async () => {
+    const user = userEvent.setup();
+    const model = new MockGridModel({ isEditable: true });
+    model.setValueForRanges = jest.fn(() => Promise.resolve());
+    const component = makeGridComponent(model);
+    mouseClick(3, 5, component);
+    mouseClick(3, 5, component);
+    expectRanges(component, []);
+    await user.keyboard('TEST');
+    await user.keyboard('{Control>}[Enter]{/Control}');
+    expect(model.textForCell(3, 5)).toBe('TEST');
+    expect(model.setValueForRanges).not.toHaveBeenCalled();
+    expect(component.state.editingCell).toBeNull();
+  });
+
+  it('grows the selection to the pasted block with multiple selection', async () => {
+    const model = new MockGridModel({ isEditable: true });
+    const component = makeGridComponent(model);
+    mouseClick(3, 5, component);
+    await act(() =>
+      component.pasteValue([
+        ['a', 'b'],
+        ['c', 'd'],
+      ])
+    );
+    expectRanges(component, [new GridRange(3, 5, 4, 6)]);
+  });
+
+  it.each<[SelectionMode, GridRange[]]>([
+    ['multiple', [new GridRange(3, 5, 3, 5)]],
+    ['single', [new GridRange(3, 5, 3, 5)]],
+    ['none', [new GridRange(0, 0, 1, 1), new GridRange(7, 7, 8, 8)]],
+  ])('holding a link with %s selection', (selectionMode, expected) => {
+    jest.useFakeTimers();
+    try {
+      const component = makeGridComponent(undefined, undefined, {
+        selectionMode,
+      });
+      act(() =>
+        component.setSelectedRanges([
+          new GridRange(0, 0, 1, 1),
+          new GridRange(7, 7, 8, 8),
+        ])
+      );
+      const handler = new GridTokenMouseHandler();
+      jest.spyOn(handler, 'isHoveringLink').mockReturnValue(true);
+      handler.onDown(
+        { column: 3, row: 5, x: 0, y: 0 },
+        component,
+        new MouseEvent('mousedown')
+      );
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expectRanges(component, expected);
+      expectCursor(component, 3, 5);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each(['multiple', 'single', 'none'] as const)(
+    'passes selection mode %s to the renderer',
+    selectionMode => {
+      const component = makeGridComponent(undefined, undefined, {
+        selectionMode,
+      });
+      expect(component.updateRenderState().selectionMode).toBe(selectionMode);
+    }
+  );
+
   it('keeps the selection when the mode changes', () => {
     const ref = React.createRef<Grid>();
     const model = new MockGridModel();
@@ -1295,6 +1368,14 @@ describe('selection mode', () => {
       keyDown('Tab', component);
       expectCursor(component, 4, 5);
       expectRanges(component, [new GridRange(null, 5, null, 5)]);
+    });
+
+    it('moves to the next row with Enter when whole rows are selected', () => {
+      const component = makeComponent(rowTheme);
+      mouseClick(3, 5, component);
+      keyDown('Enter', component);
+      expectCursor(component, 3, 6);
+      expectRanges(component, [new GridRange(null, 6, null, 6)]);
     });
 
     it('expands a tree row by clicking and selects only that cell', () => {
