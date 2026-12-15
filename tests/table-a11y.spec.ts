@@ -12,6 +12,8 @@ const ATTRIBUTES = {
   snapshot: 'data-grid-a11y-snapshot',
   column: 'data-grid-column',
   row: 'data-grid-row',
+  selected: 'data-grid-selected',
+  cursor: 'data-grid-cursor',
   header: 'data-grid-header',
   headerGroup: 'data-grid-header-group',
   depth: 'data-grid-depth',
@@ -226,6 +228,12 @@ test('summarizes the current selection', async ({ page }) => {
   await expect(status).toHaveText(
     /^Grid with 100 rows and 3 columns\. 2 rows selected\. /
   );
+
+  await expect(snapshot.locator(`[${ATTRIBUTES.selected}]`)).toHaveCount(6);
+  await expect(firstCell).toHaveAttribute(ATTRIBUTES.selected);
+  await expect(secondCell).toHaveAttribute(ATTRIBUTES.selected);
+  await expect(snapshot.locator(`[${ATTRIBUTES.cursor}]`)).toHaveCount(1);
+  await expect(secondCell).toHaveAttribute(ATTRIBUTES.cursor);
 });
 
 test('leaves hidden columns out of the description', async ({ page }) => {

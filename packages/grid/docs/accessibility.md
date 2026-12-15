@@ -76,6 +76,8 @@ The attribute names are exported as `GRID_A11Y_ATTRIBUTES` and typed as `GridA11
 | `data-grid-a11y-snapshot` | snapshot root             | Present only while the snapshot is on                                    |
 | `data-grid-column`        | headers, groups and cells | Visible column index. For a group, the first column it covers            |
 | `data-grid-row`           | cells                     | Visible row index                                                        |
+| `data-grid-selected`      | cells                     | Present only on selected cells                                           |
+| `data-grid-cursor`        | cells                     | Present only on the cell the cursor is on, selected or not               |
 | `data-grid-header`        | headers                   | Header text, for looking a column up by name                             |
 | `data-grid-header-group`  | groups                    | Header group text, for looking a group up by name                        |
 | `data-grid-depth`         | headers and groups        | Header depth, `0` for the bottom level headers                           |

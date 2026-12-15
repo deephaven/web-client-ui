@@ -711,6 +711,52 @@ describe('createGridA11ySnapshot', () => {
       'Grid with 100 rows and 3 columns. 1 cell selected. Showing rows 1 to 2, columns 0, 1, 2.'
     );
   });
+
+  it.each([
+    ['a cell', new GridRange(1, 0, 1, 0), ['1,0']],
+    ['a whole row', new GridRange(null, 1, null, 1), ['0,1', '1,1', '2,1']],
+    ['a whole column', new GridRange(2, null, 2, null), ['2,0', '2,1']],
+  ])('marks the cells of %s as selected', (_, range, expected) => {
+    const model = new MockGridModel({ rowCount: 100, columnCount: 3 });
+    const snapshot = createGridA11ySnapshot(
+      model,
+      makeMetrics(),
+      rangedSelection([range], model)
+    );
+
+    expect(
+      snapshot.rows
+        .flatMap(({ cells }) => cells)
+        .filter(({ isSelected }) => isSelected)
+        .map(({ text }) => text)
+    ).toEqual(expected);
+  });
+
+  it('marks the cursor cell whether or not it is selected', () => {
+    const model = new MockGridModel({ rowCount: 100, columnCount: 3 });
+    const snapshot = createGridA11ySnapshot(
+      model,
+      makeMetrics(),
+      rangedSelection([new GridRange(0, 0, 0, 0)], model).withCursor(1, 2)
+    );
+
+    expect(
+      snapshot.rows
+        .flatMap(({ cells }) => cells)
+        .filter(({ isCursor }) => isCursor)
+    ).toEqual([expect.objectContaining({ text: '2,1', isSelected: false })]);
+  });
+
+  it('marks no cells without a selection', () => {
+    const model = new MockGridModel({ rowCount: 100, columnCount: 3 });
+    const { rows } = createGridA11ySnapshot(model, makeMetrics());
+
+    expect(
+      rows
+        .flatMap(({ cells }) => cells)
+        .filter(({ isCursor, isSelected }) => isCursor || isSelected)
+    ).toEqual([]);
+  });
 });
 
 describe('createGridA11ySnapshot column header groups', () => {

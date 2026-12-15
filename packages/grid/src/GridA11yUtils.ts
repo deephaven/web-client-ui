@@ -22,6 +22,12 @@ export const GRID_A11Y_ATTRIBUTES = {
   /** Visible row index. On cells */
   row: 'data-grid-row',
 
+  /** Present on selected cells */
+  selected: 'data-grid-selected',
+
+  /** Present on the cell the cursor is on, whether or not it is selected */
+  cursor: 'data-grid-cursor',
+
   /** Header text. On bottom level column headers */
   header: 'data-grid-header',
 
@@ -80,6 +86,10 @@ export type GridA11yCellSnapshot = {
   column: VisibleIndex;
   text: string;
   rect: GridA11yRect;
+  isSelected: boolean;
+
+  /** True if the cursor is on the cell, whether or not it is selected */
+  isCursor: boolean;
 };
 
 /** A row of cells in an accessibility snapshot */
@@ -540,6 +550,9 @@ export function createGridA11ySnapshot(
         column,
         text: model.textForCell(modelColumn, modelRow),
         rect,
+        isSelected: selection?.isCellSelected(column, row) ?? false,
+        isCursor:
+          selection?.cursorColumn === column && selection?.cursorRow === row,
       });
     });
     // A row with nothing left after clipping is entirely covered by the frozen

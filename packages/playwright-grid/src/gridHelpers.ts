@@ -12,6 +12,8 @@ const ATTRIBUTES = {
   snapshot: 'data-grid-a11y-snapshot',
   column: 'data-grid-column',
   row: 'data-grid-row',
+  selected: 'data-grid-selected',
+  cursor: 'data-grid-cursor',
   header: 'data-grid-header',
   headerGroup: 'data-grid-header-group',
   depth: 'data-grid-depth',
@@ -29,6 +31,9 @@ const BACKGROUND_SAMPLE_OFFSET = 3;
 
 /** A column, either by visible index or by its column header text */
 export type ColumnRef = number | string;
+
+/** The visible indexes of a cell */
+export type CellIndex = { column: number; row: number };
 
 /** Click options passed through to Playwright, minus the position we compute */
 export type GridClickOptions = Omit<
@@ -385,6 +390,58 @@ export async function getVisibleRows(grid: Locator): Promise<number[]> {
 }
 
 /**
+ * Read the visible indexes of every cell in the viewport with an attribute.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @param attribute The attribute the cells must have
+ * @returns The cells, in visible order
+ */
+async function getCellsWithAttribute(
+  grid: Locator,
+  attribute: string
+): Promise<CellIndex[]> {
+  const canvas = await resolveGridCanvas(grid);
+  const snapshot = await showSnapshot(canvas);
+  return snapshot.locator(`tbody [${attribute}]`).evaluateAll(
+    (elements, { column, row }) =>
+      elements.map(element => ({
+        column: Number(element.getAttribute(column)),
+        row: Number(element.getAttribute(row)),
+      })),
+    { column: ATTRIBUTES.column, row: ATTRIBUTES.row }
+  );
+}
+
+/**
+ * Get the selected cells currently in the viewport. Use `getGridDescription`
+ * for the size of the whole selection, including what is scrolled out of view.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @returns The visible indexes of the selected cells, row by row
+ */
+export async function getSelectedCells(grid: Locator): Promise<CellIndex[]> {
+  return getCellsWithAttribute(grid, ATTRIBUTES.selected);
+}
+
+/**
+ * Get the rows currently in the viewport with at least one selected cell.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @returns The visible row indexes, in visible order
+ */
+export async function getSelectedRows(grid: Locator): Promise<number[]> {
+  const cells = await getSelectedCells(grid);
+  return [...new Set(cells.map(({ row }) => row))];
+}
+
+/**
+ * Get the cell the cursor is on, whether or not it is selected.
+ * @param grid Locator for the grid canvas or an element containing it
+ * @returns The visible indexes of the cell, or null if it is not in the viewport
+ */
+export async function getCursorCell(grid: Locator): Promise<CellIndex | null> {
+  const [cell] = await getCellsWithAttribute(grid, ATTRIBUTES.cursor);
+  return cell ?? null;
+}
+
+/**
  * Get the text of every cell in a column currently in the viewport, top to bottom.
  * Returns an empty array when the column is not in the viewport, so it can be
  * polled while data loads.
@@ -411,7 +468,7 @@ export async function getColumnCellTexts(
 
 /**
  * Get the colour painted at a point on the grid canvas, e.g. to check a hover
- * or selection highlight that the accessibility snapshot does not describe.
+ * highlight that the accessibility snapshot does not describe.
  * @param grid Locator for the grid canvas or an element containing it
  * @param x Distance from the left of the canvas, in CSS pixels
  * @param y Distance from the top of the canvas, in CSS pixels
