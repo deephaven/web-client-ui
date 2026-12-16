@@ -219,3 +219,199 @@ export function createShowOnlyEmptyFilterCondition(
     return eqEmptyStringCondition.or(filter.notEq(emptyStringValue));
   };
 }
+
+/**
+ * Text filters built from the server's built-in pattern filters rather than
+ * `invoke` formulas, which the server compiles for every new value. The
+ * positive filters exclude null values and the negative filters keep them.
+ */
+
+/**
+ * Quotes text as a Java regex literal, like Java's `Pattern.quote`, including
+ * any `\E` in the text, which would otherwise end the quoting early.
+ * @param text Text to match literally
+ * @returns Regex that matches the text
+ */
+export function quoteRegex(text: string): string {
+  return `\\Q${text.replaceAll('\\E', '\\E\\\\E\\Q')}\\E`;
+}
+
+function createMatchesCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  pattern: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  const value = dhApi.FilterValue.ofString(pattern);
+  return ignoreCase
+    ? column.filter().matchesIgnoreCase(value)
+    : column.filter().matches(value);
+}
+
+function containsPattern(text: string): string {
+  return `(?s).*${quoteRegex(text)}.*`;
+}
+
+function startsWithPattern(text: string): string {
+  return `(?s)${quoteRegex(text)}.*`;
+}
+
+function endsWithPattern(text: string): string {
+  return `(?s).*${quoteRegex(text)}`;
+}
+
+/**
+ * Creates a filter condition for non-null values that contain the text.
+ * @param dhApi JS API
+ * @param column Column to filter
+ * @param text Text to find; empty text matches every non-null value
+ * @param ignoreCase Whether to ignore case
+ */
+export function createContainsFilterCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  text: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  const notNull = column.filter().isNull().not();
+  // Legacy workers reject an empty contains filter
+  if (text === '') {
+    return notNull;
+  }
+  const value = dhApi.FilterValue.ofString(text);
+  return notNull.and(
+    ignoreCase
+      ? column.filter().containsIgnoreCase(value)
+      : column.filter().contains(value)
+  );
+}
+
+/**
+ * Creates a filter condition for null values and values that don't contain
+ * the text.
+ *
+ * Uses a negated regex match rather than a negated contains: legacy workers
+ * run a negated contains as a pattern that doesn't match across newlines, so
+ * it would keep multi-line values that contain the text.
+ * @param dhApi JS API
+ * @param column Column to filter
+ * @param text Text to find; empty text matches only null values
+ * @param ignoreCase Whether to ignore case
+ */
+export function createNotContainsFilterCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  text: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  const isNull = column.filter().isNull();
+  if (text === '') {
+    return isNull;
+  }
+  return isNull.or(
+    createMatchesCondition(
+      dhApi,
+      column,
+      containsPattern(text),
+      ignoreCase
+    ).not()
+  );
+}
+
+/**
+ * Creates a filter condition for non-null values that start with the text.
+ * @param dhApi JS API
+ * @param column Column to filter
+ * @param text Text the value must start with
+ * @param ignoreCase Whether to ignore case
+ */
+export function createStartsWithFilterCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  text: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  return column
+    .filter()
+    .isNull()
+    .not()
+    .and(
+      createMatchesCondition(dhApi, column, startsWithPattern(text), ignoreCase)
+    );
+}
+
+/**
+ * Creates a filter condition for null values and values that don't start with
+ * the text.
+ * @param dhApi JS API
+ * @param column Column to filter
+ * @param text Text the value must not start with
+ * @param ignoreCase Whether to ignore case
+ */
+export function createNotStartsWithFilterCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  text: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  return column
+    .filter()
+    .isNull()
+    .or(
+      createMatchesCondition(
+        dhApi,
+        column,
+        startsWithPattern(text),
+        ignoreCase
+      ).not()
+    );
+}
+
+/**
+ * Creates a filter condition for non-null values that end with the text.
+ * @param dhApi JS API
+ * @param column Column to filter
+ * @param text Text the value must end with
+ * @param ignoreCase Whether to ignore case
+ */
+export function createEndsWithFilterCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  text: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  return column
+    .filter()
+    .isNull()
+    .not()
+    .and(
+      createMatchesCondition(dhApi, column, endsWithPattern(text), ignoreCase)
+    );
+}
+
+/**
+ * Creates a filter condition for null values and values that don't end with
+ * the text.
+ * @param dhApi JS API
+ * @param column Column to filter
+ * @param text Text the value must not end with
+ * @param ignoreCase Whether to ignore case
+ */
+export function createNotEndsWithFilterCondition(
+  dhApi: typeof dh,
+  column: dh.Column,
+  text: string,
+  ignoreCase: boolean
+): dh.FilterCondition {
+  return column
+    .filter()
+    .isNull()
+    .or(
+      createMatchesCondition(
+        dhApi,
+        column,
+        endsWithPattern(text),
+        ignoreCase
+      ).not()
+    );
+}

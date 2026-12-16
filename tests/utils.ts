@@ -42,7 +42,8 @@ type TableNames =
   | 'multiselect_datetime'
   | 'multiselect_char'
   | 'multiselect_number'
-  | 'multiselect_string';
+  | 'multiselect_string'
+  | 'text_filter_table';
 
 type PlotNames = 'simple_plot' | 'trig_figure';
 

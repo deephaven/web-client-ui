@@ -30,7 +30,11 @@ type Sort = DhType.Sort;
 type Table = DhType.Table;
 type TreeTable = DhType.TreeTable;
 
-jest.mock('./FilterUtils');
+// The text filter builders are exercised for real; only createValueFilter is mocked
+jest.mock('./FilterUtils', () => ({
+  ...jest.requireActual('./FilterUtils'),
+  createValueFilter: jest.fn(),
+}));
 jest.mock('./ViewportDataUtils');
 
 const DEFAULT_TIME_ZONE_ID = 'America/New_York';
@@ -1006,6 +1010,13 @@ describe('quick filter tests', () => {
       invoke: jest.fn(() =>
         makeFilterCondition(`${type}.${FilterType.invoke}`)
       ),
+      containsIgnoreCase: jest.fn(() =>
+        makeFilterCondition(`${type}.containsIgnoreCase`)
+      ),
+      matches: jest.fn(() => makeFilterCondition(`${type}.matches`)),
+      matchesIgnoreCase: jest.fn(() =>
+        makeFilterCondition(`${type}.matchesIgnoreCase`)
+      ),
       notIn: jest.fn(() => makeFilterCondition(`${type}.${FilterType.notIn}`)),
       notInIgnoreCase: jest.fn(() =>
         makeFilterCondition(`${type}.${FilterType.notInIgnoreCase}`)
@@ -1332,20 +1343,27 @@ describe('quick filter tests', () => {
       FilterType.invoke,
     ];
 
-    function testInvokeFilter(type, operation, value, timezone, ...args) {
+    function testBuiltInFilter(
+      type,
+      operation,
+      value,
+      timezone,
+      expectedFn,
+      ...args
+    ) {
       const column = makeFilterColumn(type);
       const filter = column.filter();
 
       const nullResult = makeFilterCondition();
       const notResult = makeFilterCondition();
-      const invokeResult = makeFilterCondition();
+      const builtInResult = makeFilterCondition();
       const expectedResult = makeFilterCondition();
 
       asMock(filter.isNull).mockReturnValueOnce(nullResult);
 
       (nullResult.not as jest.Mock).mockReturnValueOnce(notResult);
 
-      asMock(filter.invoke).mockReturnValueOnce(invokeResult);
+      asMock(filter[expectedFn]).mockReturnValueOnce(builtInResult);
 
       (notResult.and as jest.Mock).mockReturnValueOnce(expectedResult);
 
@@ -1358,9 +1376,10 @@ describe('quick filter tests', () => {
 
       expect(filter.isNull).toHaveBeenCalled();
       expect(nullResult.not).toHaveBeenCalled();
-      expect(notResult.and).toHaveBeenCalledWith(invokeResult);
+      expect(notResult.and).toHaveBeenCalledWith(builtInResult);
 
-      expect(filter.invoke).toHaveBeenCalledWith(...args);
+      expect(filter[expectedFn]).toHaveBeenCalledWith(...args);
+      expect(filter.invoke).not.toHaveBeenCalled();
       expect(result).toBe(expectedResult);
     }
 
@@ -1521,13 +1540,13 @@ describe('quick filter tests', () => {
       });
 
       it('handles contains', () => {
-        testInvokeFilter(
+        testBuiltInFilter(
           'java.lang.String',
           FilterType.contains,
           'test',
           DEFAULT_TIME_ZONE_ID,
-          'matches',
-          `(?s)(?i).*\\Qtest\\E.*`
+          'containsIgnoreCase',
+          'test'
         );
       });
 
@@ -1537,14 +1556,14 @@ describe('quick filter tests', () => {
 
         const nullResult = makeFilterCondition();
         const notResult = makeFilterColumn();
-        const invokeResult = makeFilterCondition();
+        const matchesResult = makeFilterCondition();
         const expectedResult = makeFilterCondition();
 
         asMock(filter.isNull).mockReturnValueOnce(nullResult);
 
-        asMock(filter.invoke).mockReturnValueOnce(invokeResult);
+        asMock(filter.matchesIgnoreCase).mockReturnValueOnce(matchesResult);
 
-        invokeResult.not.mockReturnValueOnce(notResult);
+        matchesResult.not.mockReturnValueOnce(notResult);
 
         nullResult.or.mockReturnValueOnce(expectedResult);
 
@@ -1558,33 +1577,34 @@ describe('quick filter tests', () => {
         expect(filter.isNull).toHaveBeenCalled();
         expect(nullResult.or).toHaveBeenCalledWith(notResult);
 
-        expect(filter.invoke).toHaveBeenCalledWith(
-          'matches',
-          `(?s)(?i).*\\Qtest\\E.*`
+        // A negated contains doesn't match across newlines on legacy workers
+        expect(filter.matchesIgnoreCase).toHaveBeenCalledWith(
+          `(?s).*\\Qtest\\E.*`
         );
+        expect(filter.invoke).not.toHaveBeenCalled();
 
         expect(result).toBe(expectedResult);
       });
 
       it('handles startsWith', () => {
-        testInvokeFilter(
+        testBuiltInFilter(
           'java.lang.String',
           FilterType.startsWith,
           'test',
           DEFAULT_TIME_ZONE_ID,
-          'matches',
-          `(?s)(?i)^\\Qtest\\E.*`
+          'matchesIgnoreCase',
+          `(?s)\\Qtest\\E.*`
         );
       });
 
       it('handles endsWith', () => {
-        testInvokeFilter(
+        testBuiltInFilter(
           'java.lang.String',
           FilterType.endsWith,
           'test',
           DEFAULT_TIME_ZONE_ID,
-          'matches',
-          `(?s)(?i).*\\Qtest\\E$`
+          'matchesIgnoreCase',
+          `(?s).*\\Qtest\\E`
         );
       });
 
@@ -2493,20 +2513,20 @@ describe('quick filter tests', () => {
       testFilter('makeQuickTextFilter', text, expectedFn, ...args);
     }
 
-    function testInvokeFilter(text, ...args) {
+    function testBuiltInFilter(text, expectedFn, ...args) {
       const column = makeFilterColumn();
       const filter = column.filter();
 
       const nullResult = makeFilterCondition();
       const notResult = makeFilterCondition();
-      const invokeResult = makeFilterCondition();
+      const builtInResult = makeFilterCondition();
       const expectedResult = makeFilterCondition();
 
       asMock(filter.isNull).mockReturnValueOnce(nullResult);
 
       nullResult.not.mockReturnValueOnce(notResult);
 
-      asMock(filter.invoke).mockReturnValueOnce(invokeResult);
+      asMock(filter[expectedFn]).mockReturnValueOnce(builtInResult);
 
       notResult.and.mockReturnValueOnce(expectedResult);
 
@@ -2514,9 +2534,10 @@ describe('quick filter tests', () => {
 
       expect(filter.isNull).toHaveBeenCalled();
       expect(nullResult.not).toHaveBeenCalled();
-      expect(notResult.and).toHaveBeenCalledWith(invokeResult);
+      expect(notResult.and).toHaveBeenCalledWith(builtInResult);
 
-      expect(filter.invoke).toHaveBeenCalledWith(...args);
+      expect(filter[expectedFn]).toHaveBeenCalledWith(...args);
+      expect(filter.invoke).not.toHaveBeenCalled();
       expect(result).toBe(expectedResult);
     }
 
@@ -2534,11 +2555,11 @@ describe('quick filter tests', () => {
     });
 
     it('handles in/starts with/ends with null cases', () => {
-      testInvokeFilter('~null', 'matches', '(?s)(?i).*\\Qnull\\E.*');
-      testInvokeFilter('null*', 'matches', '(?s)(?i)^\\Qnull\\E.*');
-      testInvokeFilter('=null*', 'matches', '(?s)(?i)^\\Qnull\\E.*');
-      testInvokeFilter('*null', 'matches', '(?s)(?i).*\\Qnull\\E$');
-      testInvokeFilter('=*null', 'matches', '(?s)(?i).*\\Qnull\\E$');
+      testBuiltInFilter('~null', 'containsIgnoreCase', 'null');
+      testBuiltInFilter('null*', 'matchesIgnoreCase', '(?s)\\Qnull\\E.*');
+      testBuiltInFilter('=null*', 'matchesIgnoreCase', '(?s)\\Qnull\\E.*');
+      testBuiltInFilter('*null', 'matchesIgnoreCase', '(?s).*\\Qnull\\E');
+      testBuiltInFilter('=*null', 'matchesIgnoreCase', '(?s).*\\Qnull\\E');
     });
 
     it('handles not null cases', () => {
@@ -2570,12 +2591,12 @@ describe('quick filter tests', () => {
     });
 
     it('handles in cases', () => {
-      testInvokeFilter('~foo', 'matches', '(?s)(?i).*\\Qfoo\\E.*');
+      testBuiltInFilter('~foo', 'containsIgnoreCase', 'foo');
     });
 
     it('handles starts with cases', () => {
-      testInvokeFilter('=foo*', 'matches', '(?s)(?i)^\\Qfoo\\E.*');
-      testInvokeFilter('foo*', 'matches', '(?s)(?i)^\\Qfoo\\E.*');
+      testBuiltInFilter('=foo*', 'matchesIgnoreCase', '(?s)\\Qfoo\\E.*');
+      testBuiltInFilter('foo*', 'matchesIgnoreCase', '(?s)\\Qfoo\\E.*');
     });
 
     it('handles escaping starts with cases', () => {
@@ -2584,8 +2605,8 @@ describe('quick filter tests', () => {
     });
 
     it('handles ends with cases', () => {
-      testInvokeFilter('=*foo', 'matches', '(?s)(?i).*\\Qfoo\\E$');
-      testInvokeFilter('*foo', 'matches', '(?s)(?i).*\\Qfoo\\E$');
+      testBuiltInFilter('=*foo', 'matchesIgnoreCase', '(?s).*\\Qfoo\\E');
+      testBuiltInFilter('*foo', 'matchesIgnoreCase', '(?s).*\\Qfoo\\E');
     });
 
     it('handles escaping ends with cases', () => {
