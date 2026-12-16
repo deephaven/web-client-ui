@@ -5,12 +5,19 @@ import { type KeyedItem } from '@deephaven/utils';
 import { TestUtils } from '@deephaven/test-utils';
 import {
   createComboboxFilterArgs,
+  createContainsFilterCondition,
+  createEndsWithFilterCondition,
   createFilterConditionFactory,
+  createNotContainsFilterCondition,
+  createNotEndsWithFilterCondition,
   createNotNullOrEmptyFilterCondition,
+  createNotStartsWithFilterCondition,
+  createStartsWithFilterCondition,
   createSearchTextFilter,
   createSelectedValuesFilter,
   createShowOnlyEmptyFilterCondition,
   createValueFilter,
+  quoteRegex,
 } from './FilterUtils';
 import TableUtils from './TableUtils';
 
@@ -566,4 +573,121 @@ describe('createSelectedValuesFilter', () => {
       expect(actual).toBe(makeSelectValueFilterResult);
     }
   );
+});
+
+describe('text filter conditions', () => {
+  /** A filter condition that describes itself, so whole conditions can be compared */
+  interface DescribedCondition {
+    desc: string;
+    and: (other: DescribedCondition) => DescribedCondition;
+    or: (other: DescribedCondition) => DescribedCondition;
+    not: () => DescribedCondition;
+  }
+
+  function describedCondition(desc: string): DescribedCondition {
+    return {
+      desc,
+      and: other => describedCondition(`(${desc} AND ${other.desc})`),
+      or: other => describedCondition(`(${desc} OR ${other.desc})`),
+      not: () => describedCondition(`NOT ${desc}`),
+    };
+  }
+
+  const dhApi = {
+    FilterValue: { ofString: (s: string) => ({ value: s }) },
+  } as unknown as typeof DhType;
+
+  const column = {
+    filter: () => ({
+      isNull: () => describedCondition('isNull'),
+      contains: ({ value }: { value: string }) =>
+        describedCondition(`contains "${value}"`),
+      containsIgnoreCase: ({ value }: { value: string }) =>
+        describedCondition(`containsIgnoreCase "${value}"`),
+      matches: ({ value }: { value: string }) =>
+        describedCondition(`matches "${value}"`),
+      matchesIgnoreCase: ({ value }: { value: string }) =>
+        describedCondition(`matchesIgnoreCase "${value}"`),
+      invoke: () => {
+        throw new Error('invoke compiles a formula on the server');
+      },
+    }),
+  } as unknown as DhType.Column;
+
+  function toText(condition: DhType.FilterCondition): string {
+    return (condition as unknown as DescribedCondition).desc;
+  }
+
+  it.each([
+    ['', '\\Q\\E'],
+    ['a.b(c)*', '\\Qa.b(c)*\\E'],
+    // Like Java's Pattern.quote, each \E ends the quote, adds a literal \E,
+    // and starts a new quote
+    ['a\\E.b', '\\Qa\\E\\\\E\\Q.b\\E'],
+  ])('quoteRegex(%p) is %p', (text, expected) => {
+    expect(quoteRegex(text)).toBe(expected);
+  });
+
+  it.each([
+    [true, 'containsIgnoreCase'],
+    [false, 'contains'],
+  ])('contains with ignoreCase %p uses %s', (ignoreCase, method) => {
+    expect(
+      toText(createContainsFilterCondition(dhApi, column, 'a.b', ignoreCase))
+    ).toBe(`(NOT isNull AND ${method} "a.b")`);
+  });
+
+  it('contains matches every non-null value for empty text', () => {
+    expect(toText(createContainsFilterCondition(dhApi, column, '', true))).toBe(
+      'NOT isNull'
+    );
+  });
+
+  // A negated contains doesn't match across newlines on legacy workers
+  it.each([
+    [true, 'matchesIgnoreCase'],
+    [false, 'matches'],
+  ])(
+    'not contains with ignoreCase %p negates a multi-line %s',
+    (ignoreCase, method) => {
+      expect(
+        toText(
+          createNotContainsFilterCondition(dhApi, column, 'a.b', ignoreCase)
+        )
+      ).toBe(`(isNull OR NOT ${method} "(?s).*\\Qa.b\\E.*")`);
+    }
+  );
+
+  it('not contains matches only null values for empty text', () => {
+    expect(
+      toText(createNotContainsFilterCondition(dhApi, column, '', true))
+    ).toBe('isNull');
+  });
+
+  it.each([
+    [
+      createStartsWithFilterCondition,
+      '(NOT isNull AND matches "(?s)\\Qa.b\\E.*")',
+    ],
+    [
+      createEndsWithFilterCondition,
+      '(NOT isNull AND matches "(?s).*\\Qa.b\\E")',
+    ],
+    [
+      createNotStartsWithFilterCondition,
+      '(isNull OR NOT matches "(?s)\\Qa.b\\E.*")',
+    ],
+    [
+      createNotEndsWithFilterCondition,
+      '(isNull OR NOT matches "(?s).*\\Qa.b\\E")',
+    ],
+  ])('%p builds %s', (create, expected) => {
+    expect(toText(create(dhApi, column, 'a.b', false))).toBe(expected);
+  });
+
+  it('starts with uses matchesIgnoreCase when ignoring case', () => {
+    expect(
+      toText(createStartsWithFilterCondition(dhApi, column, 'a', true))
+    ).toBe('(NOT isNull AND matchesIgnoreCase "(?s)\\Qa\\E.*")');
+  });
 });
