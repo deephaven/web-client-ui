@@ -83,12 +83,25 @@ jobs:
             done
             echo "$name@$version is available"
           done
+      - name: Create deephaven-core token
+        # Short-lived installation token scoped to dispatching workflows in deephaven-core
+        id: core-token
+        if: ${{ github.event_name == 'release' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DEEPHAVEN_CORE_DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEEPHAVEN_CORE_DISPATCH_APP_PRIVATE_KEY }}
+          owner: deephaven
+          repositories: deephaven-core
+          permission-actions: write
       - name: Update deephaven-core
         if: ${{ github.event_name == 'release' }}
+        env:
+          GH_TOKEN: ${{ steps.core-token.outputs.token }}
         run: |
-          curl -L \
+          curl -fsS -L -X POST \
           -H "Accept: application/vnd.github+json" \
-          -H "Authorization: Bearer ${{ secrets.DEEPHAVENINTERNAL_PUBLIC_TOKEN }}" \
+          -H "Authorization: Bearer $GH_TOKEN" \
           -H "X-GitHub-Api-Version: 2022-11-28" \
           https://api.github.com/repos/deephaven/deephaven-core/actions/workflows/update-web.yml/dispatches --data '{"ref": "main"}'
       - name: Parse related issues
