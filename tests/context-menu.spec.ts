@@ -103,8 +103,11 @@ test.beforeEach(async ({ page }) => {
   );
   await tableOperationsMenu.click();
 
-  // Wait for Table Options menu to show
-  await expect(page.locator('.table-sidebar')).toHaveCount(1);
+  // Wait for the Table Options menu to finish sliding in, as it resizes the
+  // grid when it settles
+  const sidebar = page.locator('.table-sidebar');
+  await expect(sidebar).toHaveCount(1);
+  await expect(sidebar).toHaveClass(/slide-left-enter-done/);
 });
 
 test('toggle column visibility', async ({ page }) => {
@@ -343,13 +346,21 @@ test('go to', async ({ page }) => {
   await expectContextMenus(page, 1);
 
   await page.getByRole('button', { name: 'Go to' }).click();
+  // The bar shrinks the grid while it slides up, so the rows in view change
+  await expect(page.locator('.goto-row')).toHaveClass(
+    /iris-grid-bottom-bar-slide-up-enter-done/
+  );
   await page.getByLabel('filter-type-select').selectOption('Equals');
 
   // Matches are selected, and a999 is in every odd row but 11
   await waitForLoadingDone(page);
   await expectHighlightedRows(grid, 'String', baseline, [1]);
 
+  // Each seek is async, so wait for it to land before asking for the next one
   await page.locator('[aria-label="Next match"]').first().click();
+  await waitForLoadingDone(page);
+  await expectHighlightedRows(grid, 'String', baseline, [3]);
+
   await page.locator('[aria-label="Next match"]').first().click();
 
   await waitForLoadingDone(page);
