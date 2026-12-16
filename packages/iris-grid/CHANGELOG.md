@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.37.0](https://github.com/deephaven/web-client-ui/compare/v1.36.0...v1.37.0) (2026-12-16)
+
+### Features
+
+- DH-21744: Add extension points for advanced filters ([#2864](https://github.com/deephaven/web-client-ui/issues/2864)) ([76a6e75](https://github.com/deephaven/web-client-ui/commit/76a6e75f0d00a1a8ca5cf11021888f284efbc9b5)), references [#2602](https://github.com/deephaven/web-client-ui/issues/2602)
+- DH-24686: Replace compiled formula filters with built-in filters ([#2885](https://github.com/deephaven/web-client-ui/issues/2885)) ([80b3480](https://github.com/deephaven/web-client-ui/commit/80b3480031670a0ac8f74db6ecb7164dd2d81d3b))
+
+### Bug Fixes
+
+- keep iris-grid viewport columns in sync after custom column changes ([#2839](https://github.com/deephaven/web-client-ui/issues/2839)) ([a483fe9](https://github.com/deephaven/web-client-ui/commit/a483fe991fd4b7d8aa980f6f85afb60069b731b5)), closes [#2833](https://github.com/deephaven/web-client-ui/issues/2833)
+
 ## [1.36.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v1.36.0) (2026-12-09)
 
 ### Performance Improvements

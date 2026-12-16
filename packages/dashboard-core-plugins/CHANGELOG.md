@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.37.0](https://github.com/deephaven/web-client-ui/compare/v1.36.0...v1.37.0) (2026-12-16)
+
+### Bug Fixes
+
+- DH-24614: Close grid model when GridWidgetPlugin unmounts ([#2878](https://github.com/deephaven/web-client-ui/issues/2878)) ([1799ef4](https://github.com/deephaven/web-client-ui/commit/1799ef40ffe5eaacd1ed1dfb03c7167372f349e7)), references [deephaven/deephaven-plugins#1465](https://github.com/deephaven/deephaven-plugins/issues/1465) [deephaven/deephaven-plugins#1465](https://github.com/deephaven/deephaven-plugins/issues/1465)
+
 ## [1.36.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v1.36.0) (2026-12-09)
 
 **Note:** Version bump only for package @deephaven/dashboard-core-plugins

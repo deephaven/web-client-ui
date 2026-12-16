@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.37.0](https://github.com/deephaven/web-client-ui/compare/v1.36.0...v1.37.0) (2026-12-16)
+
+### Features
+
+- DH-24686: Replace compiled formula filters with built-in filters ([#2885](https://github.com/deephaven/web-client-ui/issues/2885)) ([80b3480](https://github.com/deephaven/web-client-ui/commit/80b3480031670a0ac8f74db6ecb7164dd2d81d3b))
+
 ## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
 
 **Note:** Version bump only for package @deephaven/jsapi-utils
