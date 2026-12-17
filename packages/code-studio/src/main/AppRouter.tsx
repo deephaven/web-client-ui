@@ -9,6 +9,14 @@ import AppInit from './AppInit';
 
 const StyleGuideRoot = React.lazy(() => import('../styleguide/StyleGuideRoot'));
 
+const TotalsLayoutMockup = React.lazy(
+  () => import('../mockups/TotalsLayoutMockup')
+);
+
+const TotalsLayoutByVariant = React.lazy(
+  () => import('../mockups/TotalsLayoutByVariant')
+);
+
 const baseURI = new URL(document.baseURI).pathname.replace(/\/$/, '');
 
 function AppRouter(): ReactElement {
@@ -21,6 +29,8 @@ function AppRouter(): ReactElement {
           component={AppInit}
         />
         <Route path="/styleguide" component={StyleGuideRoot} />
+        <Route path="/dh-22218/by-variant" component={TotalsLayoutByVariant} />
+        <Route path="/dh-22218" component={TotalsLayoutMockup} />
         <Redirect from="*" to="/" />
       </Switch>
     </Router>

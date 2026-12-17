@@ -20,7 +20,12 @@ export function getEnvoyPrefix(): string | null {
 
 export function getConnectOptions(): dh.ConnectOptions {
   const envoyPrefix = getEnvoyPrefix();
-  return envoyPrefix != null
-    ? { headers: { 'envoy-prefix': envoyPrefix } }
-    : { headers: {} };
+  // Proxies that downgrade to HTTP/1.1 (such as tunnels) break fetch streams
+  // on https, so allow forcing websockets.
+  const useWebsockets =
+    new URLSearchParams(window.location.search).get('useWebsockets') === 'true';
+  return {
+    headers: envoyPrefix != null ? { 'envoy-prefix': envoyPrefix } : {},
+    ...(useWebsockets ? { useWebsockets } : {}),
+  };
 }

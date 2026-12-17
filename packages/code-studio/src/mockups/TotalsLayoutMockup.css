@@ -1,0 +1,88 @@
+.totals-layout-mockup {
+  --mockup-grid-height: 300px;
+
+  height: 100vh;
+  overflow: auto;
+  background: var(--dh-color-bg);
+  color: var(--dh-color-fg);
+
+  .mockup-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--dh-spacer-3);
+    padding: var(--dh-spacer-3);
+    background: var(--dh-color-surface-bg);
+    border-bottom: 1px solid var(--dh-color-hr);
+
+    h1 {
+      flex-basis: 100%;
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
+    label {
+      display: block;
+      margin-bottom: var(--dh-spacer-1);
+    }
+
+    select {
+      width: auto;
+      min-width: 12rem;
+    }
+  }
+
+  .mockup-variants {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 56rem), 1fr));
+    gap: var(--dh-spacer-4) var(--dh-spacer-3);
+    padding: var(--dh-spacer-3);
+  }
+
+  .mockup-variant {
+    min-width: 0;
+
+    h2 {
+      display: inline;
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .mockup-source {
+      margin-left: var(--dh-spacer-2);
+      color: var(--dh-color-gray-600);
+    }
+
+    p {
+      margin: var(--dh-spacer-1) 0 var(--dh-spacer-2);
+    }
+  }
+
+  .mockup-scenarios {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dh-spacer-4);
+    padding: var(--dh-spacer-3);
+  }
+
+  .mockup-variant-note {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  .mockup-grid {
+    position: relative;
+    height: var(--mockup-grid-height);
+    border: 1px solid var(--dh-color-hr);
+  }
+}
+
+/* Let the window scroll, so full-page screenshots capture every grid */
+.totals-layout-by-variant {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}

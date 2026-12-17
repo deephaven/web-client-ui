@@ -1892,6 +1892,22 @@ export class GridMetricCalculator {
   }
 
   /**
+   * Get the text a cell needs room for when calculating the width of its column
+   * @param modelColumn Model index of the column
+   * @param modelRow Model index of the row
+   * @param state The grid metric state
+   * @returns The text to measure
+   */
+  // eslint-disable-next-line class-methods-use-this
+  protected getTextForCellWidth(
+    modelColumn: ModelIndex,
+    modelRow: ModelIndex,
+    state: GridMetricState
+  ): string {
+    return state.model.textForCell(modelColumn, modelRow);
+  }
+
+  /**
    * Calculate the width of the specified column's data
    * @param modelColumn ModelIndex of the column to get the data width for
    * @param state The grid metric state
@@ -1930,7 +1946,7 @@ export class GridMetricCalculator {
       rowCount,
       row => {
         const modelRow = this.getModelRow(row, state);
-        const text = model.textForCell(modelColumn, modelRow);
+        const text = this.getTextForCellWidth(modelColumn, modelRow, state);
         const cellRenderType = model.renderTypeForCell(modelColumn, modelRow);
 
         let cellWidth = 0;

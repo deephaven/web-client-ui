@@ -33,6 +33,16 @@ import { type KeyedGridModel } from './KeyedGridModel';
 import { serializeKeyValues } from './KeyedSelection';
 
 import AggregationOperation from './sidebar/aggregations/AggregationOperation';
+import {
+  DEFAULT_TOTALS_LAYOUT,
+  getInlineLabel,
+  getLabelPosition,
+  getShortLabels,
+  getSizingLabel,
+  getTotalsRows,
+  type TotalsCellPart,
+  type TotalsRow,
+} from './TotalsLayout';
 import IrisGridUtils from './IrisGridUtils';
 import MissingKeyError from './MissingKeyError';
 import {
@@ -180,6 +190,11 @@ class IrisGridTableModelTemplate<
   totals: UITotalsTableConfig | null;
 
   private totalsDataMap: Map<string, R> | null;
+
+  private getCachedTotalsRows = memoize(getTotalsRows);
+
+  /** Data for each of the floating rows */
+  private totalsRowData: readonly (R | null)[] = [];
 
   // Map from new row index to their values. Only for input tables that can have new rows added.
   // The index of these rows start at 0, and they are appended at the end of the regular table data.
@@ -455,7 +470,7 @@ class IrisGridTableModelTemplate<
       // Table size can be negative if the table isn't ready yet
       Math.max(this.table.size, 0) +
       this.pendingNewRowCount +
-      (this.totals?.operationOrder?.length ?? 0)
+      this.totalsRows.length
     );
   }
 
@@ -528,15 +543,24 @@ class IrisGridTableModelTemplate<
   }
 
   get floatingBottomRowCount(): number {
-    return this.totals != null && this.totals.showOnTop
-      ? 0
-      : this.totals?.operationOrder?.length ?? 0;
+    return this.totals?.showOnTop === true ? 0 : this.totalsRows.length;
   }
 
   get floatingTopRowCount(): number {
-    return this.totals != null && this.totals.showOnTop
-      ? this.totals?.operationOrder?.length ?? 0
-      : 0;
+    return this.totals?.showOnTop === true ? this.totalsRows.length : 0;
+  }
+
+  /** How the aggregations are arranged in the floating rows */
+  private get totalsRows(): readonly TotalsRow[] {
+    return this.getCachedTotalsRows(this.totals);
+  }
+
+  get isTotalsCaptionShown(): boolean {
+    return this.totals?.layout === 'caption';
+  }
+
+  get isTotalsFooterShown(): boolean {
+    return this.totalsRows.some(({ footer }) => footer !== '');
   }
 
   get isValuesTableAvailable(): boolean {
@@ -662,6 +686,13 @@ class IrisGridTableModelTemplate<
   }
 
   textForCell(x: ModelIndex, y: ModelIndex): string {
+    const totalsParts = this.totalsPartsForCell(x, y);
+    if (totalsParts != null) {
+      return totalsParts
+        .map(({ label, text }) => [label, text].filter(Boolean).join(' '))
+        .join(' / ');
+    }
+
     const text = this.textValueForCell(x, y);
     if (text == null && this.isInputKeyColumn(x)) {
       const pendingRow = this.pendingRow(y);
@@ -769,6 +800,11 @@ class IrisGridTableModelTemplate<
   }
 
   tooltipForCell(column: ModelIndex, row: ModelIndex): string | null {
+    const totalsParts = this.totalsPartsForCell(column, row);
+    if (totalsParts != null) {
+      const operations = totalsParts.map(({ operation }) => operation);
+      return `${operations.join(', ')} of ${this.columns[column].name}`;
+    }
     if (TableUtils.isDateType(this.columns[column].type)) {
       return this.displayString(
         this.valueForCell(column, row),
@@ -833,8 +869,8 @@ class IrisGridTableModelTemplate<
 
   textForRowFooter(y: ModelIndex): string {
     const totalsRow = this.totalsRow(y);
-    if (totalsRow != null && this.totals) {
-      return this.totals.operationOrder[totalsRow];
+    if (totalsRow != null) {
+      return this.totalsRows[totalsRow].footer;
     }
     return '';
   }
@@ -1052,13 +1088,11 @@ class IrisGridTableModelTemplate<
   }
 
   row(y: ModelIndex): R | null {
-    const totalsRowCount = this.totals?.operationOrder?.length ?? 0;
+    const totalsRowCount = this.totalsRows.length;
     const showOnTop = this.totals?.showOnTop ?? false;
     const totalsRow = this.totalsRow(y);
     if (totalsRow != null) {
-      const operation = this.totals?.operationOrder[totalsRow];
-      assertNotNull(operation);
-      return this.totalsDataMap?.get(operation) ?? null;
+      return this.totalsRowData[totalsRow] ?? null;
     }
     const pendingRow = this.pendingRow(y);
     if (pendingRow != null) {
@@ -1080,27 +1114,99 @@ class IrisGridTableModelTemplate<
   sourceColumn(column: ModelIndex, row: ModelIndex): DhType.Column {
     const totalsRow = this.totalsRow(row);
     if (totalsRow != null) {
-      const operation = this.totals?.operationOrder[totalsRow];
-      const defaultOperation =
-        this.totals?.defaultOperation ?? AggregationOperation.SUM;
-      const tableColumn = this.columns[column];
-
-      // Find the matching totals table column for the operation
-      // When there are multiple aggregations for the column, the column name will be the original name of the column with the operation appended afterward
-      // When the the operation is the default operation OR there is only one operation for the column, then the totals column name is just the original column name
-      const totalsColumn = this.totalsTable?.columns.find(
-        col =>
-          col.name === `${tableColumn.name}__${operation}` ||
-          ((operation === defaultOperation ||
-            this.totals?.operationMap[col.name]?.length === 1) &&
-            col.name === tableColumn.name)
-      );
-      if (totalsColumn != null) {
-        return totalsColumn;
-      }
-      // There may be cases were the totals table doesn't have a column, such as when there's a virtual column
+      const { operations, footer } = this.totalsRows[totalsRow];
+      // Columns using the default operation aren't in the operation map
+      const operation =
+        operations.get(this.columns[column].name)?.[0] ??
+        (footer as AggregationOperation);
+      return this.totalsColumn(column, operation) ?? this.columns[column];
     }
     return this.columns[column];
+  }
+
+  /**
+   * Retrieve the column of the totals table that has the result of an operation
+   * @param column Column index the operation is applied to
+   * @param operation The operation applied
+   * @returns The totals table column, or undefined if there isn't one, such as for a virtual column
+   */
+  private totalsColumn(
+    column: ModelIndex,
+    operation: AggregationOperation | undefined
+  ): DhType.Column | undefined {
+    const defaultOperation =
+      this.totals?.defaultOperation ?? AggregationOperation.SUM;
+    const tableColumn = this.columns[column];
+
+    // Find the matching totals table column for the operation
+    // When there are multiple aggregations for the column, the column name will be the original name of the column with the operation appended afterward
+    // When the the operation is the default operation OR there is only one operation for the column, then the totals column name is just the original column name
+    return this.totalsTable?.columns.find(
+      col =>
+        col.name === `${tableColumn.name}__${operation}` ||
+        ((operation === defaultOperation ||
+          this.totals?.operationMap[col.name]?.length === 1) &&
+          col.name === tableColumn.name)
+    );
+  }
+
+  totalsPartsForCell(
+    x: ModelIndex,
+    y: ModelIndex,
+    theme?: IrisGridThemeType
+  ): readonly TotalsCellPart[] | null {
+    const totalsRow = this.totalsRow(y);
+    if (totalsRow == null) {
+      return null;
+    }
+    const layout = this.totals?.layout ?? DEFAULT_TOTALS_LAYOUT;
+    if (layout === 'rows') {
+      return null;
+    }
+    const row = this.totalsRows[totalsRow];
+    const operations = row.operations.get(this.columns[x]?.name);
+    if (operations == null) {
+      return null;
+    }
+    return operations.map(operation => {
+      if (row.type === 'label') {
+        return {
+          operation,
+          label: operation,
+          shortLabels: getShortLabels(layout, operation),
+          sizingLabel: getSizingLabel(layout, operation, operation),
+          labelPosition: getLabelPosition(layout),
+          text: '',
+          color: null,
+        };
+      }
+      const column = this.totalsColumn(x, operation) ?? this.columns[x];
+      const data = this.totalsDataMap?.get(operation)?.data.get(x);
+      const value = data?.value;
+      const color =
+        theme != null && value != null
+          ? data?.format?.color ??
+            IrisGridUtils.colorForValue(theme, column.type, column.name, value)
+          : null;
+      const label = getInlineLabel(layout, row, operation);
+      return {
+        operation,
+        label,
+        shortLabels: getShortLabels(layout, operation),
+        sizingLabel: getSizingLabel(layout, operation, label),
+        labelPosition: getLabelPosition(layout),
+        text:
+          value == null
+            ? ''
+            : this.displayString(
+                value,
+                column.type,
+                column.name,
+                data?.format?.formatString != null ? data.format : undefined
+              ),
+        color,
+      };
+    });
   }
 
   /**
@@ -1110,7 +1216,7 @@ class IrisGridTableModelTemplate<
    * @returns The row within the totals table if it's a totals row, null otherwise
    */
   totalsRow(y: ModelIndex): ModelIndex | null {
-    const totalsRowCount = this.totals?.operationOrder?.length ?? 0;
+    const totalsRowCount = this.totalsRows.length;
     const showOnTop = this.totals?.showOnTop ?? false;
     const totalsRow = showOnTop ? y : y - this.table.size;
     if (totalsRow >= 0 && totalsRow < totalsRowCount) {
@@ -1299,6 +1405,7 @@ class IrisGridTableModelTemplate<
     // Totals with no groupBy over an empty table return zero rows
     if (rows.length === 0) {
       this.totalsDataMap = new Map();
+      this.totalsRowData = [];
       this.formattedStringData = [];
       return;
     }
@@ -1332,6 +1439,23 @@ class IrisGridTableModelTemplate<
     log.debug2('copyTotalsData', dataMap);
 
     this.totalsDataMap = dataMap;
+    const layout = this.totals?.layout ?? DEFAULT_TOTALS_LAYOUT;
+    this.totalsRowData = this.totalsRows.map(({ type, footer, operations }) => {
+      if (layout === 'rows') {
+        return dataMap.get(footer) ?? null;
+      }
+      const data = new Map();
+      if (type === 'value') {
+        operations.forEach(([operation], name) => {
+          const columnIndex = this.getColumnIndexByName(name);
+          const cellData = dataMap.get(operation)?.data.get(columnIndex);
+          if (cellData != null) {
+            data.set(columnIndex, cellData);
+          }
+        });
+      }
+      return { data } as unknown as R;
+    });
     this.formattedStringData = [];
   }
 
@@ -1513,6 +1637,7 @@ class IrisGridTableModelTemplate<
 
     this.totalsTable = totalsTable;
     this.totalsDataMap = null;
+    this.totalsRowData = [];
 
     if (this.listenerCount > 0 && this.totalsTable != null) {
       this.addTotalsListeners(this.totalsTable);
@@ -1674,6 +1799,13 @@ class IrisGridTableModelTemplate<
       const rowData = columns.map(column => {
         const index = this.getColumnIndexByName(column.name);
         assertNotNull(index);
+        const totalsParts = this.totalsPartsForCell(index, row);
+        if (
+          totalsParts != null &&
+          (totalsParts.length > 1 || totalsParts[0].label !== '')
+        ) {
+          return this.textForCell(index, row);
+        }
         return formatValue(this.valueForCell(index, row), column);
       });
       if (includeHeaders) {
@@ -1698,6 +1830,13 @@ class IrisGridTableModelTemplate<
       const rowData = columns.map(column => {
         const index = this.getColumnIndexByName(column.name);
         assertNotNull(index);
+        const totalsParts = this.totalsPartsForCell(index, row);
+        if (
+          totalsParts != null &&
+          (totalsParts.length > 1 || totalsParts[0].label !== '')
+        ) {
+          return this.textForCell(index, row);
+        }
         return formatValue(this.valueForCell(index, row), column);
       });
       if (includeHeaders) {

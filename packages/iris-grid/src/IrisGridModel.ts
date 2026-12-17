@@ -24,6 +24,8 @@ import {
   type PendingOperationDetail,
 } from './CommonTypes';
 import type ColumnHeaderGroup from './ColumnHeaderGroup';
+import type { TotalsCellPart } from './TotalsLayout';
+import type { IrisGridThemeType } from './IrisGridTheme';
 
 export type DisplayColumn = DhType.Column & {
   /**
@@ -689,6 +691,35 @@ abstract class IrisGridModel<
   }
 
   tooltipForCell(column: ModelIndex, row: ModelIndex): string | null {
+    return null;
+  }
+
+  /**
+   * @returns True if the floating rows need the row footer to name their aggregation
+   */
+  get isTotalsFooterShown(): boolean {
+    return true;
+  }
+
+  /**
+   * @returns True if the floating rows need extra height to fit a label above each value
+   */
+  get isTotalsCaptionShown(): boolean {
+    return false;
+  }
+
+  /**
+   * Get the contents of a totals cell that can't be drawn as a plain text cell
+   * @param column The model column
+   * @param row The model row
+   * @param theme Theme to get the colors from. Colors are null if not provided.
+   * @returns The parts of the cell, or null to draw it as a plain text cell
+   */
+  totalsPartsForCell(
+    column: ModelIndex,
+    row: ModelIndex,
+    theme?: IrisGridThemeType
+  ): readonly TotalsCellPart[] | null {
     return null;
   }
 

@@ -17,6 +17,12 @@ import { type IrisGridStateOverride, type ColumnName } from './CommonTypes';
 import type ColumnHeaderGroup from './ColumnHeaderGroup';
 import { rebalanceTree, type TreeNode } from './TreeRebalanceUtil';
 
+/** Space between the label and the value in a totals cell */
+export const TOTALS_LABEL_GAP = 8;
+
+/** Extra height of a floating row that has labels above its values */
+export const TOTALS_CAPTION_HEIGHT = 12;
+
 export type IrisGridMetricState = GridMetricState & IrisGridStateOverride;
 
 type GridMetricCalculatorOptions = NonNullable<
@@ -414,6 +420,82 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
     );
 
     return baseHeaderWidth + headerPadding;
+  }
+
+  calculateRowHeight(
+    row: VisibleIndex,
+    modelRow: ModelIndex,
+    state: IrisGridMetricState
+  ): number {
+    const height = super.calculateRowHeight(row, modelRow, state);
+    const { model, theme } = state;
+    const isFloating =
+      row < model.floatingTopRowCount ||
+      row >= model.rowCount - model.floatingBottomRowCount;
+    return isFloating && model.isTotalsCaptionShown
+      ? theme.rowHeight + TOTALS_CAPTION_HEIGHT
+      : height;
+  }
+
+  protected getTextForCellWidth(
+    modelColumn: ModelIndex,
+    modelRow: ModelIndex,
+    state: IrisGridMetricState
+  ): string {
+    // Totals cells are measured by their parts in calculateColumnDataWidth
+    return state.model.totalsPartsForCell(modelColumn, modelRow) != null
+      ? ''
+      : super.getTextForCellWidth(modelColumn, modelRow, state);
+  }
+
+  calculateColumnDataWidth(
+    modelColumn: ModelIndex,
+    state: IrisGridMetricState,
+    maxColumnWidth: number
+  ): number {
+    const { model, theme, context } = state;
+    const { floatingTopRowCount, floatingBottomRowCount, rowCount } = model;
+    const { cellHorizontalPadding, font } = theme;
+    let columnWidth = super.calculateColumnDataWidth(
+      modelColumn,
+      state,
+      maxColumnWidth
+    );
+    const getWidth = (text: string): number =>
+      text === ''
+        ? 0
+        : this.calculateTextWidth(context, font, text, maxColumnWidth);
+
+    for (let i = 0; i < floatingTopRowCount + floatingBottomRowCount; i += 1) {
+      const row =
+        i < floatingTopRowCount ? i : rowCount - 1 - (i - floatingTopRowCount);
+      const parts = model.totalsPartsForCell(modelColumn, row);
+      if (parts != null) {
+        // Every part gets an equal share of the cell, so size for the widest
+        const partWidth = Math.max(
+          ...parts.map(({ label, sizingLabel, labelPosition, text }) => {
+            // Don't widen the column for a long name when it can be shortened
+            const labelWidth = label === '' ? 0 : getWidth(sizingLabel);
+            if (labelPosition !== 'beside') {
+              return Math.max(labelWidth, getWidth(text));
+            }
+            return (
+              labelWidth +
+              getWidth(text) +
+              (label !== '' && text !== '' ? TOTALS_LABEL_GAP : 0)
+            );
+          })
+        );
+        columnWidth = Math.max(
+          columnWidth,
+          Math.min(
+            maxColumnWidth,
+            (partWidth + cellHorizontalPadding * 2) * parts.length
+          )
+        );
+      }
+    }
+    return columnWidth;
   }
 
   // Original width of column header group content, including title, padding, icons, etc.

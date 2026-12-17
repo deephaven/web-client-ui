@@ -184,6 +184,7 @@ import {
 } from './sidebar/aggregations/Aggregations';
 import { type ChartBuilderSettings } from './sidebar/ChartBuilder';
 import type AggregationOperation from './sidebar/aggregations/AggregationOperation';
+import type { TotalsLayout } from './TotalsLayout';
 import { type UIRollupConfig } from './sidebar/RollupRows';
 import {
   type Action,
@@ -1620,7 +1621,9 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       theme: Partial<IrisGridThemeType> | undefined,
       isEditable: boolean,
       floatingRowCount: number,
-      density: 'compact' | 'regular' | 'spacious'
+      density: 'compact' | 'regular' | 'spacious',
+      // Not used directly, but the calculated sizes below depend on it
+      totalsLayout: TotalsLayout | undefined
     ): IrisGridThemeType => {
       // If a theme is available via context, use that as the base theme.
       // If iris-grid is standalone without a context, use the default theme.
@@ -1794,13 +1797,17 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
   getTheme(): IrisGridThemeType {
     const { model, theme, density } = this.props;
     const { theme: contextTheme, density: contextDensity } = this.context;
+    const { aggregationSettings } = this.state;
 
     return this.getCachedTheme(
       contextTheme,
       theme,
       (isEditableGridModel(model) && model.isEditable) ?? false,
-      model.floatingTopRowCount + model.floatingBottomRowCount,
-      density ?? contextDensity
+      model.isTotalsFooterShown
+        ? model.floatingTopRowCount + model.floatingBottomRowCount
+        : 0,
+      density ?? contextDensity,
+      aggregationSettings.layout
     );
   }
 

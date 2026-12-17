@@ -38,6 +38,7 @@ export { default as IrisGridUtils } from './IrisGridUtils';
 export * from './IrisGridUtils';
 export * from './IrisGridMetricCalculator';
 export * from './IrisGridRenderer';
+export * from './TotalsLayout';
 export * from './KeyedGridModel';
 export { KeyedSelection } from './KeyedSelection';
 export type { GetKeyedModel } from './KeyedSelection';

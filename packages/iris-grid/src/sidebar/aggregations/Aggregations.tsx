@@ -23,6 +23,11 @@ import { type ModelIndex } from '@deephaven/grid';
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import AggregationOperation from './AggregationOperation';
 import AggregationUtils, { SELECTABLE_OPTIONS } from './AggregationUtils';
+import {
+  DEFAULT_TOTALS_LAYOUT,
+  TOTALS_LAYOUTS,
+  type TotalsLayout,
+} from '../../TotalsLayout';
 import './Aggregations.css';
 
 const log = Log.module('Aggregations');
@@ -36,6 +41,7 @@ export type Aggregation = {
 export type AggregationSettings = {
   aggregations: readonly Aggregation[];
   showOnTop: boolean;
+  layout?: TotalsLayout;
 };
 
 export type AggregationsProps = {
@@ -59,7 +65,7 @@ function Aggregations({
   onEdit,
   dh,
 }: AggregationsProps): JSX.Element {
-  const { aggregations, showOnTop } = settings;
+  const { aggregations, showOnTop, layout = DEFAULT_TOTALS_LAYOUT } = settings;
   const options = useMemo(
     () =>
       SELECTABLE_OPTIONS.filter(
@@ -100,6 +106,13 @@ function Aggregations({
   const changeShowOnTop = useCallback(
     (newShowOnTop: boolean) => {
       changeSettings({ showOnTop: newShowOnTop });
+    },
+    [changeSettings]
+  );
+
+  const handleLayoutChange = useCallback(
+    (newLayout: string) => {
+      changeSettings({ layout: newLayout as TotalsLayout });
     },
     [changeSettings]
   );
@@ -331,6 +344,22 @@ function Aggregations({
                   Bottom
                 </Radio>
               </RadioGroup>
+            </div>
+          )}
+          {!isRollup && (
+            <div className="form-inline">
+              <label htmlFor="aggregation-layout">Layout:&nbsp;</label>
+              <Select
+                id="aggregation-layout"
+                onChange={handleLayoutChange}
+                value={layout}
+              >
+                {TOTALS_LAYOUTS.map(({ key, title }) => (
+                  <Option value={key} key={key}>
+                    {title}
+                  </Option>
+                ))}
+              </Select>
             </div>
           )}
           <DragDropContext

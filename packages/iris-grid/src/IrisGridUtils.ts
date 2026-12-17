@@ -1233,6 +1233,7 @@ class IrisGridUtils {
       operationMap: IrisGridUtils.getOperationMap(columns, aggregations),
       operationOrder: IrisGridUtils.getOperationOrder(aggregations),
       showOnTop: aggregationSettings.showOnTop,
+      layout: aggregationSettings.layout,
       defaultOperation: AggregationOperation.SKIP,
     } as UITotalsTableConfig;
   }

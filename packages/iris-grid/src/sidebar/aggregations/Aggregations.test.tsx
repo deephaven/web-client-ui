@@ -5,6 +5,7 @@ import type { dh as DhType } from '@deephaven/jsapi-types';
 import Aggregations, { type Aggregation } from './Aggregations';
 import AggregationOperation from './AggregationOperation';
 import { SELECTABLE_OPTIONS } from './AggregationUtils';
+import { TOTALS_LAYOUTS } from '../../TotalsLayout';
 
 function makeAggregation({
   operation = AggregationOperation.SUM,
@@ -145,7 +146,9 @@ it('only lists items without aggregations in the dropdown', () => {
   expect(screen.getByText('First')).toBeInTheDocument();
   expect(screen.getByText('CountDistinct')).toBeInTheDocument();
   expect(screen.getByText('Count')).toBeInTheDocument();
-  expect(screen.getAllByRole('option').length).toBe(expectedOptions.length);
+  expect(screen.getAllByRole('option').length).toBe(
+    expectedOptions.length + TOTALS_LAYOUTS.length
+  );
 });
 
 it('hides the select view when all aggregations are selected', () => {
@@ -156,5 +159,6 @@ it('hides the select view when all aggregations are selected', () => {
     settings: { aggregations, showOnTop: false },
   });
 
-  expect(screen.queryAllByRole('option').length).toBe(0);
+  // Only the layout options are left
+  expect(screen.queryAllByRole('option').length).toBe(TOTALS_LAYOUTS.length);
 });

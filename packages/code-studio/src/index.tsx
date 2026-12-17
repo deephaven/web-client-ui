@@ -82,7 +82,13 @@ root.render(
           pluginsUrl={pluginsURL.href}
           logMetadata={logMetadata}
         >
-          <AppRoot />
+          {/* Suspend here so loading AppRoot doesn't hide and remount the
+              bootstrap tree, which strands its loading overlays mid-fade */}
+          <Suspense
+            fallback={<LoadingOverlay data-testid="code-studio-app-loading" />}
+          >
+            <AppRoot />
+          </Suspense>
         </AppBootstrap>
       </Provider>
     </Suspense>

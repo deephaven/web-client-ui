@@ -8,6 +8,7 @@ import { type Shortcut } from '@deephaven/components';
 import { type IconDefinition } from '@deephaven/icons';
 import { type ComponentType } from 'react';
 import type AggregationOperation from './sidebar/aggregations/AggregationOperation';
+import type { TotalsLayout } from './TotalsLayout';
 import { type UIRollupConfig, type OptionItemKey } from './sidebar';
 import type IrisGridModel from './IrisGridModel';
 import { type IrisGridThemeType } from './IrisGridTheme';
@@ -140,6 +141,7 @@ export type OptionItem = {
 export interface UITotalsTableConfig extends dh.TotalsTableConfig {
   operationOrder: AggregationOperation[];
   showOnTop: boolean;
+  layout?: TotalsLayout;
 }
 
 export type InputFilter = {

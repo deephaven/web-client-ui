@@ -18,6 +18,11 @@ import {
 } from './CommonTypes';
 import { type IrisGridThemeType } from './IrisGridTheme';
 import IrisGridTextCellRenderer from './IrisGridTextCellRenderer';
+import {
+  TOTALS_CAPTION_HEIGHT,
+  TOTALS_LABEL_GAP,
+} from './IrisGridMetricCalculator';
+import type { TotalsCellPart } from './TotalsLayout';
 import IrisGridDataBarCellRenderer from './IrisGridDataBarCellRenderer';
 import { getIcon } from './IrisGridIcons';
 
@@ -103,9 +108,245 @@ export class IrisGridRenderer extends GridRenderer {
       return;
     }
 
+    const totalsParts = model.totalsPartsForCell(
+      modelColumn,
+      modelRow,
+      state.theme
+    );
+    if (totalsParts != null) {
+      this.drawTotalsCell(context, state, column, row, totalsParts);
+      return;
+    }
+
     const renderType = model.renderTypeForCell(modelColumn, modelRow);
     const cellRenderer = this.getCellRenderer(renderType);
     cellRenderer.drawCellContent(context, state, column, row);
+  }
+
+  drawTotalsCell(
+    context: CanvasRenderingContext2D,
+    state: IrisGridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex,
+    parts: readonly TotalsCellPart[]
+  ): void {
+    const { metrics, model, theme } = state;
+    const {
+      allColumnXs,
+      allColumnWidths,
+      allRowYs,
+      allRowHeights,
+      fontWidthsLower,
+      fontWidthsUpper,
+      modelColumns,
+      modelRows,
+    } = metrics;
+    const { cellHorizontalPadding, font } = theme;
+    const modelColumn = getOrThrow(modelColumns, column);
+    const modelRow = getOrThrow(modelRows, row);
+    const textAlign = model.textAlignForCell(modelColumn, modelRow);
+    const cellX = getOrThrow(allColumnXs, column);
+    const cellY = getOrThrow(allRowYs, row);
+    const rowHeight = getOrThrow(allRowHeights, row);
+    const partWidth = getOrThrow(allColumnWidths, column) / parts.length;
+    const y = cellY + rowHeight * 0.5;
+
+    const drawText = (
+      text: string,
+      color: string,
+      left: number,
+      width: number,
+      align: CanvasTextAlign,
+      textY = y
+    ): void => {
+      const truncatedText = this.textCellRenderer.getCachedTruncatedString(
+        context,
+        text,
+        width,
+        fontWidthsLower.get(font),
+        fontWidthsUpper.get(font),
+        model.truncationCharForCell(modelColumn, modelRow)
+      );
+      context.fillStyle = color;
+      context.textAlign = align;
+      let x = left;
+      if (align === 'right') {
+        x = left + width;
+      } else if (align === 'center') {
+        x = left + width * 0.5;
+      }
+      context.fillText(truncatedText, x, textY);
+    };
+
+    // The shortest label is used even if it doesn't fit, because a value with
+    // no label can be mistaken for a different aggregation
+    const getFittingLabel = (
+      { label, shortLabels }: TotalsCellPart,
+      width: number
+    ): string =>
+      [label, ...shortLabels].find(
+        option => context.measureText(option).width <= width
+      ) ??
+      shortLabels[shortLabels.length - 1] ??
+      label;
+
+    context.save();
+    context.font = font;
+    parts.forEach((part, i) => {
+      const { label, labelPosition, text, color } = part;
+      const partX = cellX + partWidth * i;
+      let left = partX + cellHorizontalPadding;
+      let width = partWidth - cellHorizontalPadding * 2;
+
+      if (i > 0 && theme.floatingDividerInnerColor != null) {
+        context.fillStyle = theme.floatingDividerInnerColor;
+        context.fillRect(Math.round(partX), cellY + 3, 1, rowHeight - 6);
+      }
+
+      const labelColor = theme.nullStringColor ?? theme.textColor;
+      if (labelPosition === 'group' && text === '') {
+        this.drawTotalsGroupLabel(
+          context,
+          state,
+          column,
+          row,
+          part,
+          labelColor,
+          getFittingLabel
+        );
+        return;
+      }
+
+      if (labelPosition === 'above') {
+        context.font = font.replace(
+          /(\d+)px/,
+          (_, size) => `${Number(size) - 2}px`
+        );
+        drawText(
+          getFittingLabel(part, width),
+          labelColor,
+          left,
+          width,
+          textAlign,
+          cellY + TOTALS_CAPTION_HEIGHT * 0.5 + 2
+        );
+        context.font = font;
+        drawText(
+          text,
+          color ?? theme.textColor,
+          left,
+          width,
+          textAlign,
+          cellY + (rowHeight + TOTALS_CAPTION_HEIGHT) * 0.5
+        );
+        return;
+      }
+
+      if (text === '') {
+        drawText(
+          getFittingLabel(part, width),
+          labelColor,
+          left,
+          width,
+          textAlign
+        );
+        return;
+      }
+
+      if (label !== '') {
+        const fittingLabel = getFittingLabel(
+          part,
+          width - context.measureText(text).width - TOTALS_LABEL_GAP
+        );
+        const labelWidth =
+          context.measureText(fittingLabel).width + TOTALS_LABEL_GAP;
+        drawText(fittingLabel, labelColor, left, labelWidth, 'left');
+        left += labelWidth;
+        width = Math.max(0, width - labelWidth);
+      }
+      drawText(text, color ?? theme.textColor, left, width, textAlign);
+    });
+    context.restore();
+  }
+
+  /**
+   * Draw one label across all neighbouring columns that share it. Only draws
+   * for the first visible column of the group.
+   */
+  // eslint-disable-next-line class-methods-use-this
+  private drawTotalsGroupLabel(
+    context: CanvasRenderingContext2D,
+    state: IrisGridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex,
+    part: TotalsCellPart,
+    color: string,
+    getFittingLabel: (part: TotalsCellPart, width: number) => string
+  ): void {
+    const { metrics, model, theme } = state;
+    const {
+      allColumnXs,
+      allColumnWidths,
+      allRowYs,
+      allRowHeights,
+      modelColumns,
+      modelRows,
+      width: gridWidth,
+      gridX,
+      verticalBarWidth,
+    } = metrics;
+    const modelRow = getOrThrow(modelRows, row);
+    const isInGroup = (index: VisibleIndex): boolean => {
+      const modelColumn = modelColumns.get(index);
+      return (
+        modelColumn != null &&
+        model.totalsPartsForCell(modelColumn, modelRow)?.[0].operation ===
+          part.operation
+      );
+    };
+    if (isInGroup(column - 1)) {
+      return;
+    }
+    let lastColumn = column;
+    while (isInGroup(lastColumn + 1)) {
+      lastColumn += 1;
+    }
+
+    // Keep the label centered in the part of the group that is scrolled into view
+    const left =
+      Math.max(0, getOrThrow(allColumnXs, column)) +
+      theme.cellHorizontalPadding;
+    const right =
+      Math.min(
+        gridWidth - gridX - verticalBarWidth,
+        getOrThrow(allColumnXs, lastColumn) +
+          getOrThrow(allColumnWidths, lastColumn)
+      ) - theme.cellHorizontalPadding;
+    const y = getOrThrow(allRowYs, row) + getOrThrow(allRowHeights, row) * 0.5;
+    const label = getFittingLabel(part, right - left);
+    const center = (left + right) * 0.5;
+    const labelSpace =
+      context.measureText(label).width * 0.5 + TOTALS_LABEL_GAP;
+
+    context.fillStyle = color;
+    context.textAlign = 'center';
+    context.fillText(label, center, y);
+
+    if (center - labelSpace > left) {
+      const lineY = Math.round(y) + 0.5;
+      context.globalAlpha = 0.5;
+      context.strokeStyle = color;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(left + 0.5, lineY + 4);
+      context.lineTo(left + 0.5, lineY);
+      context.lineTo(center - labelSpace, lineY);
+      context.moveTo(center + labelSpace, lineY);
+      context.lineTo(right - 0.5, lineY);
+      context.lineTo(right - 0.5, lineY + 4);
+      context.stroke();
+      context.globalAlpha = 1;
+    }
   }
 
   getCellOverflowButtonPosition({
