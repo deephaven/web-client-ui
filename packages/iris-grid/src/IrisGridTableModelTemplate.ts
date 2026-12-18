@@ -37,8 +37,8 @@ import {
   DEFAULT_TOTALS_LAYOUT,
   getInlineLabel,
   getLabelPosition,
+  getOperationLabel,
   getShortLabels,
-  getSizingLabel,
   getTotalsRows,
   type TotalsCellPart,
   type TotalsRow,
@@ -556,11 +556,16 @@ class IrisGridTableModelTemplate<
   }
 
   get isTotalsCaptionShown(): boolean {
-    return this.totals?.layout === 'caption';
+    return (
+      this.totals?.layout === 'caption' && this.totals.labelStyle !== 'none'
+    );
   }
 
   get isTotalsFooterShown(): boolean {
-    return this.totalsRows.some(({ footer }) => footer !== '');
+    return (
+      this.totals?.labelStyle !== 'none' &&
+      this.totalsRows.some(({ footer }) => footer !== '')
+    );
   }
 
   get isValuesTableAvailable(): boolean {
@@ -869,10 +874,15 @@ class IrisGridTableModelTemplate<
 
   textForRowFooter(y: ModelIndex): string {
     const totalsRow = this.totalsRow(y);
-    if (totalsRow != null) {
-      return this.totalsRows[totalsRow].footer;
-    }
-    return '';
+    const { footer } =
+      totalsRow != null ? this.totalsRows[totalsRow] : { footer: '' };
+    // The footer also identifies the row's operation, so only its text changes
+    return footer === ''
+      ? ''
+      : getOperationLabel(
+          footer as AggregationOperation,
+          this.totals?.labelStyle
+        );
   }
 
   private getMemoizedInitialMovedColumns = memoize(
@@ -1160,6 +1170,7 @@ class IrisGridTableModelTemplate<
       return null;
     }
     const layout = this.totals?.layout ?? DEFAULT_TOTALS_LAYOUT;
+    const labelStyle = this.totals?.labelStyle;
     if (layout === 'rows') {
       return null;
     }
@@ -1170,12 +1181,12 @@ class IrisGridTableModelTemplate<
     }
     return operations.map(operation => {
       if (row.type === 'label') {
+        const label = getOperationLabel(operation, labelStyle);
         return {
           operation,
-          label: operation,
-          shortLabels: getShortLabels(layout, operation),
-          sizingLabel: getSizingLabel(layout, operation, operation),
-          labelPosition: getLabelPosition(layout),
+          label,
+          shortLabels: getShortLabels(layout, operation, labelStyle),
+          labelPosition: getLabelPosition(layout, labelStyle),
           text: '',
           color: null,
         };
@@ -1188,13 +1199,12 @@ class IrisGridTableModelTemplate<
           ? data?.format?.color ??
             IrisGridUtils.colorForValue(theme, column.type, column.name, value)
           : null;
-      const label = getInlineLabel(layout, row, operation);
+      const label = getInlineLabel(layout, row, operation, labelStyle);
       return {
         operation,
         label,
-        shortLabels: getShortLabels(layout, operation),
-        sizingLabel: getSizingLabel(layout, operation, label),
-        labelPosition: getLabelPosition(layout),
+        shortLabels: getShortLabels(layout, operation, labelStyle),
+        labelPosition: getLabelPosition(layout, labelStyle),
         text:
           value == null
             ? ''
@@ -1575,6 +1585,10 @@ class IrisGridTableModelTemplate<
     this.closeSubscription();
     this.table.applySort(this.irisGridUtils.hydrateDhSort(this.columns, sort));
     this.applyViewport();
+  }
+
+  get totalsConfig(): UITotalsTableConfig | null {
+    return this.totals;
   }
 
   set totalsConfig(totalsConfig: UITotalsTableConfig | null) {

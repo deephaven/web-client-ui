@@ -272,6 +272,10 @@ class IrisGridTableModel
     this.applyViewport();
   }
 
+  get totalsConfig(): UITotalsTableConfig | null {
+    return this.totals;
+  }
+
   set totalsConfig(totalsConfig: UITotalsTableConfig | null) {
     log.debug('set totalsConfig', totalsConfig);
 

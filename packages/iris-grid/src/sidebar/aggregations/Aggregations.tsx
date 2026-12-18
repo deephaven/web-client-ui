@@ -26,6 +26,7 @@ import AggregationUtils, { SELECTABLE_OPTIONS } from './AggregationUtils';
 import {
   DEFAULT_TOTALS_LAYOUT,
   TOTALS_LAYOUTS,
+  type TotalsLabelStyle,
   type TotalsLayout,
 } from '../../TotalsLayout';
 import './Aggregations.css';
@@ -42,6 +43,7 @@ export type AggregationSettings = {
   aggregations: readonly Aggregation[];
   showOnTop: boolean;
   layout?: TotalsLayout;
+  labelStyle?: TotalsLabelStyle;
 };
 
 export type AggregationsProps = {

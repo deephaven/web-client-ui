@@ -1117,6 +1117,9 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
 
   lastFocusedFilterBarColumn?: number;
 
+  /** The model's totals config when column widths were last measured */
+  private measuredTotalsConfig?: UITotalsTableConfig | null;
+
   lastLoadedConfig: Pick<
     IrisGridState,
     | 'advancedFilters'
@@ -3687,6 +3690,15 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       this.lastLoadedConfig = config;
     } else {
       this.lastLoadedConfig = null;
+    }
+
+    // Calculated widths only grow, so they're measured again when the floating
+    // rows change what they show, such as shorter labels
+    const { model } = this.props;
+    const { metricCalculator } = this.state;
+    if (model.totalsConfig !== this.measuredTotalsConfig) {
+      this.measuredTotalsConfig = model.totalsConfig;
+      metricCalculator.resetCalculatedColumnWidths();
     }
 
     this.grid?.forceUpdate();

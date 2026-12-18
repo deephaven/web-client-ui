@@ -473,9 +473,9 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
       if (parts != null) {
         // Every part gets an equal share of the cell, so size for the widest
         const partWidth = Math.max(
-          ...parts.map(({ label, sizingLabel, labelPosition, text }) => {
-            // Don't widen the column for a long name when it can be shortened
-            const labelWidth = label === '' ? 0 : getWidth(sizingLabel);
+          ...parts.map(({ label, labelPosition, text }) => {
+            // Columns fit the label in use, so short labels make them narrower
+            const labelWidth = getWidth(label);
             if (labelPosition !== 'beside') {
               return Math.max(labelWidth, getWidth(text));
             }

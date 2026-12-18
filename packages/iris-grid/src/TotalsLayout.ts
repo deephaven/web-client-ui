@@ -17,6 +17,16 @@ export type TotalsLayout =
 
 export const DEFAULT_TOTALS_LAYOUT: TotalsLayout = 'rows';
 
+/**
+ * How aggregations are named in the floating rows
+ * - `full` uses the operation's name, shortening it only when it doesn't fit
+ * - `symbol` uses the operation's symbol
+ * - `none` hides the names, leaving them to the tooltip
+ */
+export type TotalsLabelStyle = 'full' | 'symbol' | 'none';
+
+export const DEFAULT_TOTALS_LABEL_STYLE: TotalsLabelStyle = 'full';
+
 export const TOTALS_LAYOUTS: readonly {
   key: TotalsLayout;
   title: string;
@@ -80,9 +90,6 @@ export type TotalsCellPart = {
   /** Shorter versions of the label for when it doesn't fit, longest first */
   shortLabels: readonly string[];
 
-  /** The label a column is automatically sized to fit */
-  sizingLabel: string;
-
   /**
    * Where the label goes
    * - `beside` the value, or in place of it in a label row
@@ -97,8 +104,28 @@ export type TotalsCellPart = {
 
 type TotalsRowsConfig = Pick<
   UITotalsTableConfig,
-  'operationMap' | 'operationOrder' | 'layout'
+  'operationMap' | 'operationOrder' | 'layout' | 'labelStyle'
 >;
+
+/**
+ * Get the name of an operation for a label
+ * @param operation The operation to name
+ * @param labelStyle How labels are named
+ * @returns The name of the operation
+ */
+export function getOperationLabel(
+  operation: AggregationOperation,
+  labelStyle: TotalsLabelStyle = DEFAULT_TOTALS_LABEL_STYLE
+): string {
+  switch (labelStyle) {
+    case 'none':
+      return '';
+    case 'symbol':
+      return OPERATION_SYMBOLS[operation];
+    default:
+      return operation;
+  }
+}
 
 /**
  * Each row is labelled with the most common of the remaining operations, and
@@ -235,7 +262,8 @@ function getGroupedStackedRows(
 }
 
 /**
- * Arrange the configured aggregations into floating rows
+ * Arrange the configured aggregations into floating rows. Rows that only hold
+ * labels are left out when labels are hidden.
  * @param config The totals config to get the rows for
  * @returns The floating rows, from top to bottom
  */
@@ -243,6 +271,13 @@ export function getTotalsRows(config: TotalsRowsConfig | null): TotalsRow[] {
   if (config == null) {
     return [];
   }
+  const rows = getLayoutRows(config);
+  return config.labelStyle === 'none'
+    ? rows.filter(({ type }) => type !== 'label')
+    : rows;
+}
+
+function getLayoutRows(config: TotalsRowsConfig): TotalsRow[] {
   const { operationMap, operationOrder } = config;
   const layout = config.layout ?? DEFAULT_TOTALS_LAYOUT;
   const columns = Object.entries(operationMap).map(
@@ -324,17 +359,23 @@ export function getTotalsRows(config: TotalsRowsConfig | null): TotalsRow[] {
 export function getInlineLabel(
   layout: TotalsLayout,
   row: TotalsRow,
-  operation: AggregationOperation
+  operation: AggregationOperation,
+  labelStyle: TotalsLabelStyle = DEFAULT_TOTALS_LABEL_STYLE
 ): string {
+  if (labelStyle === 'none') {
+    return '';
+  }
   switch (layout) {
     case 'inline':
     case 'inline-grouped':
     case 'caption':
-      return operation;
+      return getOperationLabel(operation, labelStyle);
     case 'symbol':
       return OPERATION_SYMBOLS[operation];
     case 'exceptions':
-      return row.footer === operation ? '' : operation;
+      return row.footer === operation
+        ? ''
+        : getOperationLabel(operation, labelStyle);
     default:
       return '';
   }
@@ -344,12 +385,18 @@ export function getInlineLabel(
  * Get the shorter versions of an operation's label
  * @param layout The layout of the totals
  * @param operation The operation to get the labels for
- * @returns The labels from longest to shortest, not including the full name
+ * @param labelStyle How labels are named
+ * @returns The labels from longest to shortest, not including the label itself
  */
 export function getShortLabels(
   layout: TotalsLayout,
-  operation: AggregationOperation
+  operation: AggregationOperation,
+  labelStyle: TotalsLabelStyle = DEFAULT_TOTALS_LABEL_STYLE
 ): readonly string[] {
+  // A symbol is already as short as a label gets
+  if (labelStyle !== 'full') {
+    return [];
+  }
   switch (layout) {
     case 'inline':
     case 'inline-grouped':
@@ -364,19 +411,13 @@ export function getShortLabels(
   }
 }
 
-export function getSizingLabel(
-  layout: TotalsLayout,
-  operation: AggregationOperation,
-  label: string
-): string {
-  return getShortLabels(layout, operation).length > 0
-    ? SHORT_LABELS[operation] ?? operation
-    : label;
-}
-
 export function getLabelPosition(
-  layout: TotalsLayout
+  layout: TotalsLayout,
+  labelStyle: TotalsLabelStyle = DEFAULT_TOTALS_LABEL_STYLE
 ): TotalsCellPart['labelPosition'] {
+  if (labelStyle === 'none') {
+    return 'beside';
+  }
   switch (layout) {
     case 'caption':
       return 'above';

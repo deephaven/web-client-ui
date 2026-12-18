@@ -68,6 +68,11 @@
     padding: var(--dh-spacer-3);
   }
 
+  .mockup-label-buttons {
+    display: flex;
+    gap: var(--dh-spacer-2);
+  }
+
   .mockup-variant-note {
     flex-basis: 100%;
     margin: 0;

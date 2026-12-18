@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { LoadingOverlay, Option, Select } from '@deephaven/components';
+import { Button, LoadingOverlay, Option, Select } from '@deephaven/components';
 import {
   type Aggregation,
   getTotalsRows,
   IrisGrid,
   TOTALS_LAYOUTS,
+  type TotalsLabelStyle,
   type TotalsLayout,
 } from '@deephaven/iris-grid';
 import {
@@ -27,7 +28,8 @@ const SCROLL_BAR_HEIGHT = 14;
 
 function getGridHeight(
   aggregations: readonly Aggregation[],
-  layout: TotalsLayout
+  layout: TotalsLayout,
+  labelStyle: TotalsLabelStyle
 ): number {
   const operationMap: Record<string, Aggregation['operation'][]> = {};
   aggregations.forEach(({ operation, selected }) =>
@@ -39,8 +41,12 @@ function getGridHeight(
     operationMap,
     operationOrder: aggregations.map(({ operation }) => operation),
     layout,
+    labelStyle,
   }).length;
-  const captionHeight = layout === 'caption' ? rowCount * CAPTION_HEIGHT : 0;
+  const captionHeight =
+    layout === 'caption' && labelStyle !== 'none'
+      ? rowCount * CAPTION_HEIGHT
+      : 0;
   return (
     HEADER_HEIGHT +
     (rowCount + DATA_ROWS) * ROW_HEIGHT +
@@ -53,6 +59,16 @@ function getGridHeight(
 export function TotalsLayoutByVariant(): JSX.Element {
   const [layout, setLayout] = useState<TotalsLayout>('inline-grouped');
   const [placement, setPlacement] = useState('top');
+  // ?labels=symbol or ?labels=none sets the starting label style
+  const [initialLabels] = useState(() =>
+    new URLSearchParams(window.location.search).get('labels')
+  );
+  const [isLabelsShown, setIsLabelsShown] = useState(initialLabels !== 'none');
+  const [isSymbols, setIsSymbols] = useState(initialLabels === 'symbol');
+  let labelStyle: TotalsLabelStyle = isSymbols ? 'symbol' : 'full';
+  if (!isLabelsShown) {
+    labelStyle = 'none';
+  }
   const tableNames = useMemo(
     () => SCENARIO_KEYS.map(key => SCENARIOS[key].table ?? DEFAULT_TABLE),
     []
@@ -64,8 +80,9 @@ export function TotalsLayoutByVariant(): JSX.Element {
         aggregations: SCENARIOS[key].aggregations,
         showOnTop: placement === 'top',
         layout,
+        labelStyle,
       })),
-    [layout, placement]
+    [layout, placement, labelStyle]
   );
   const variantIndex = TOTALS_LAYOUTS.findIndex(({ key }) => key === layout);
 
@@ -98,6 +115,21 @@ export function TotalsLayoutByVariant(): JSX.Element {
             <Option value="bottom">Bottom</Option>
           </Select>
         </div>
+        <div className="mockup-label-buttons">
+          <Button
+            kind="tertiary"
+            onClick={() => setIsLabelsShown(!isLabelsShown)}
+          >
+            {isLabelsShown ? 'Hide labels' : 'Show labels'}
+          </Button>
+          <Button
+            kind="tertiary"
+            disabled={!isLabelsShown}
+            onClick={() => setIsSymbols(!isSymbols)}
+          >
+            {isSymbols ? 'Use full labels' : 'Use symbols'}
+          </Button>
+        </div>
         <p className="mockup-variant-note">
           <strong>
             {VARIANT_NUMBERS[variantIndex]}.{' '}
@@ -116,12 +148,16 @@ export function TotalsLayoutByVariant(): JSX.Element {
               <div
                 className="mockup-grid"
                 style={{
-                  height: getGridHeight(SCENARIOS[key].aggregations, layout),
+                  height: getGridHeight(
+                    SCENARIOS[key].aggregations,
+                    layout,
+                    labelStyle
+                  ),
                 }}
               >
                 <IrisGrid
                   // Aggregation settings are only read when the grid mounts
-                  key={`${layout}-${placement}`}
+                  key={`${layout}-${placement}-${labelStyle}`}
                   model={models[i]}
                   name={`${key}-${layout}`}
                   aggregationSettings={settings[i]}

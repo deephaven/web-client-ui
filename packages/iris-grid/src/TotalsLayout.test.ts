@@ -1,7 +1,12 @@
-import { getTotalsRows } from './TotalsLayout';
+import {
+  getInlineLabel,
+  getShortLabels,
+  getTotalsRows,
+  type TotalsRow,
+} from './TotalsLayout';
 import AggregationOperation from './sidebar/aggregations/AggregationOperation';
 
-const { SUM, AVG, MIN, MAX, COUNT } = AggregationOperation;
+const { SUM, AVG, MIN, MAX, COUNT, MEDIAN } = AggregationOperation;
 
 function getGroupedRows(
   operationMap: Record<string, AggregationOperation[]>,
@@ -73,5 +78,34 @@ describe('inline-grouped layout', () => {
       [AVG, MIN],
       [MIN, SUM],
     ]);
+  });
+});
+
+describe('label style', () => {
+  const row: TotalsRow = { type: 'value', footer: '', operations: new Map() };
+
+  it('uses the full name, falling back to the short label and symbol', () => {
+    expect(getInlineLabel('inline', row, MEDIAN, 'full')).toBe('Median');
+    expect(getShortLabels('inline', MEDIAN, 'full')).toEqual(['Med', 'M']);
+  });
+
+  it('uses the symbol, with nothing shorter to fall back to', () => {
+    expect(getInlineLabel('inline', row, MEDIAN, 'symbol')).toBe('M');
+    expect(getInlineLabel('exceptions', row, SUM, 'symbol')).toBe('Σ');
+    expect(getShortLabels('inline', MEDIAN, 'symbol')).toEqual([]);
+  });
+
+  it('hides labels and the rows that only hold labels', () => {
+    expect(getInlineLabel('symbol', row, SUM, 'none')).toBe('');
+    expect(getShortLabels('inline', MEDIAN, 'none')).toEqual([]);
+    const getRowTypes = (labelStyle: 'full' | 'none') =>
+      getTotalsRows({
+        operationMap: { a: [SUM] },
+        operationOrder: [SUM],
+        layout: 'labels-above',
+        labelStyle,
+      }).map(({ type }) => type);
+    expect(getRowTypes('full')).toEqual(['label', 'value']);
+    expect(getRowTypes('none')).toEqual(['value']);
   });
 });
