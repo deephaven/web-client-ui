@@ -18,10 +18,7 @@ import {
 } from './CommonTypes';
 import { type IrisGridThemeType } from './IrisGridTheme';
 import IrisGridTextCellRenderer from './IrisGridTextCellRenderer';
-import {
-  TOTALS_CAPTION_HEIGHT,
-  TOTALS_LABEL_GAP,
-} from './IrisGridMetricCalculator';
+import { TOTALS_CAPTION_HEIGHT } from './IrisGridMetricCalculator';
 import type { TotalsCellPart } from './TotalsLayout';
 import IrisGridDataBarCellRenderer from './IrisGridDataBarCellRenderer';
 import { getIcon } from './IrisGridIcons';
@@ -256,10 +253,10 @@ export class IrisGridRenderer extends GridRenderer {
       if (label !== '') {
         const fittingLabel = getFittingLabel(
           part,
-          width - context.measureText(text).width - TOTALS_LABEL_GAP
+          width - context.measureText(text).width - cellHorizontalPadding
         );
         const labelWidth =
-          context.measureText(fittingLabel).width + TOTALS_LABEL_GAP;
+          context.measureText(fittingLabel).width + cellHorizontalPadding;
         drawText(fittingLabel, labelColor, left, labelWidth, 'left');
         left += labelWidth;
         width = Math.max(0, width - labelWidth);
@@ -326,7 +323,7 @@ export class IrisGridRenderer extends GridRenderer {
     const label = getFittingLabel(part, right - left);
     const center = (left + right) * 0.5;
     const labelSpace =
-      context.measureText(label).width * 0.5 + TOTALS_LABEL_GAP;
+      context.measureText(label).width * 0.5 + theme.cellHorizontalPadding;
 
     context.fillStyle = color;
     context.textAlign = 'center';

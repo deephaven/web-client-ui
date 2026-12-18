@@ -17,9 +17,6 @@ import { type IrisGridStateOverride, type ColumnName } from './CommonTypes';
 import type ColumnHeaderGroup from './ColumnHeaderGroup';
 import { rebalanceTree, type TreeNode } from './TreeRebalanceUtil';
 
-/** Space between the label and the value in a totals cell */
-export const TOTALS_LABEL_GAP = 8;
-
 /** Extra height of a floating row that has labels above its values */
 export const TOTALS_CAPTION_HEIGHT = 12;
 
@@ -482,7 +479,7 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
             return (
               labelWidth +
               getWidth(text) +
-              (label !== '' && text !== '' ? TOTALS_LABEL_GAP : 0)
+              (label !== '' && text !== '' ? cellHorizontalPadding : 0)
             );
           })
         );
