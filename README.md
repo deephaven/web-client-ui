@@ -72,11 +72,25 @@ ES module plugins can **code-split / lazy-load** parts of their UI via dynamic
 `import()`, so only the code needed for a given view is fetched. They resolve
 the same host singletons (`react`, `redux`, `@deephaven/*`, ...) provided by
 [remote-component.config.ts](packages/app-utils/src/plugins/remote-component.config.ts),
-plus any previously loaded plugin by its `loader.package` name, through an import map the host registers at runtime with
+plus any previously loaded plugin by its `loader.package` name, through an
+import map the host registers at runtime with
 [es-module-shims](https://github.com/guybedford/es-module-shims). The host runs
 es-module-shims in **shim mode**, so every plugin module is loaded through
 `importShim()` on all browsers (including Chromium and Safari), and the host's
 own module scripts are never processed by the shim.
+
+If a deployment sets a Content Security Policy, its `script-src` must allow:
+
+- `'unsafe-eval'` for CommonJS plugins, which are evaluated with `new Function`.
+- `blob:` for ES module plugins. es-module-shims runs each plugin module from a
+  `blob:` URL after rewriting its imports, and the host's shared modules are
+  exposed to plugins as `blob:` re-export modules.
+
+When eval is blocked, every plugin is loaded as an ES module, so a deployment
+whose plugins are all ES modules can drop `'unsafe-eval'`. If the policy also
+requires Trusted Types, add `es-module-shims` to its `trusted-types` directive
+(see the
+[es-module-shims CSP docs](https://github.com/guybedford/es-module-shims#csp-support)).
 
 To author an ES module plugin:
 

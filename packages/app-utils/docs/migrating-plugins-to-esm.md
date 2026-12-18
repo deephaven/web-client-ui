@@ -155,3 +155,7 @@ and produce additional on-demand chunks.
   browser rather than passing through to the native loader. Shim mode only
   affects modules loaded via `importShim()`, so the host application's own
   module scripts are unaffected.
+- Under a Content Security Policy, ES module plugins need `blob:` in
+  `script-src` (es-module-shims runs each module from a `blob:` URL), while
+  CommonJS plugins need `'unsafe-eval'`. Once all of a deployment's plugins are
+  ES modules, `'unsafe-eval'` is no longer needed.
