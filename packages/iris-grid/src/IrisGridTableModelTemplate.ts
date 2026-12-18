@@ -1826,10 +1826,17 @@ class IrisGridTableModelTemplate<
     }
     if (minStart === null || maxEnd === null) return new Map();
 
+    // Ranges are grid rows, which count the totals rows shown above the
+    // table. Only the table's own rows have keys to fetch.
+    const topRowCount = this.floatingTopRowCount;
+    const first = Math.max(minStart - topRowCount, 0);
+    const last = Math.min(maxEnd - topRowCount, this.table.size - 1);
+    if (first > last) return new Map();
+
     const keyColumns = this.selectionKeyColumnIndices.map(i => this.columns[i]);
     // Use a secondary viewport subscription on the live table to avoid a copy/filter round-trip.
     const sub = (this.table as DhType.Table).createViewportSubscription({
-      rows: { first: minStart, last: maxEnd },
+      rows: { first, last },
       columns: keyColumns,
     });
     try {
@@ -1838,7 +1845,7 @@ class IrisGridTableModelTemplate<
       // Filter to only rows the caller actually requested — the envelope may
       // include rows between disjoint ranges that must not be selected.
       data.rows.forEach((row: DhType.Row, i: number) => {
-        const rowIndex = data.offset + i;
+        const rowIndex = data.offset + i + topRowCount;
         if (!IrisGridTableModelTemplate.rowInAnyRange(rowIndex, ranges)) return;
         const values = keyColumns.map(col => row.get(col));
         result.set(serializeKeyValues(values), values);

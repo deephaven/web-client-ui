@@ -184,10 +184,16 @@ describe('fetchKeyValuesForRowRanges', () => {
 
   beforeEach(() => {
     const columns = irisGridTestUtils.makeColumns(3);
-    model = makeModel(columns);
+    model = makeModel(columns, 1000);
     (model.table as DhType.Table & { getAttribute: jest.Mock }).getAttribute =
       jest.fn((attr: string) => (attr === 'keyColumns' ? '0' : null));
   });
+
+  function getViewportSubscriptionMock(): jest.Mock {
+    return (
+      model.table as DhType.Table & { createViewportSubscription: jest.Mock }
+    ).createViewportSubscription;
+  }
 
   /** Installs a viewport subscription that returns one row per index in [first, last]. */
   function installEnvelopeSubscription(
@@ -284,6 +290,53 @@ describe('fetchKeyValuesForRowRanges', () => {
       new GridRange(null, null, null, null),
     ]);
     expect(result.size).toBe(0);
+    expect(sub.getViewportData).not.toHaveBeenCalled();
+  });
+
+  it('fetches the table rows under totals shown on top', async () => {
+    model.totals = {
+      operationMap: {},
+      operationOrder: [AggregationOperation.SUM, AggregationOperation.MAX],
+      showOnTop: true,
+      defaultOperation: AggregationOperation.SUM,
+    } as unknown as UITotalsTableConfig;
+    // Table rows 3-5 are grid rows 5-7 under the two totals rows
+    installEnvelopeSubscription(3, 5);
+    const result = await model.fetchKeyValuesForRowRanges([
+      new GridRange(null, 5, null, 7),
+    ]);
+    expect(getViewportSubscriptionMock()).toHaveBeenCalledWith({
+      rows: { first: 3, last: 5 },
+      columns: [model.columns[0]],
+    });
+    expect([...result.keys()]).toEqual(['[3]', '[4]', '[5]']);
+  });
+
+  it('skips the totals rows shown on top', async () => {
+    model.totals = {
+      operationMap: {},
+      operationOrder: [AggregationOperation.SUM],
+      showOnTop: true,
+      defaultOperation: AggregationOperation.SUM,
+    } as unknown as UITotalsTableConfig;
+    installEnvelopeSubscription(0, 1);
+    const result = await model.fetchKeyValuesForRowRanges([
+      new GridRange(null, 0, null, 2),
+    ]);
+    expect(getViewportSubscriptionMock()).toHaveBeenCalledWith({
+      rows: { first: 0, last: 1 },
+      columns: [model.columns[0]],
+    });
+    expect([...result.keys()]).toEqual(['[0]', '[1]']);
+  });
+
+  it('does not subscribe for rows past the end of the table', async () => {
+    const sub = installEnvelopeSubscription(0, 0);
+    const result = await model.fetchKeyValuesForRowRanges([
+      new GridRange(null, 1000, null, 1005),
+    ]);
+    expect(result.size).toBe(0);
+    expect(getViewportSubscriptionMock()).not.toHaveBeenCalled();
     expect(sub.getViewportData).not.toHaveBeenCalled();
   });
 
