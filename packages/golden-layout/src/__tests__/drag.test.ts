@@ -6,31 +6,93 @@ import {
   verifyPath,
 } from '../test-utils/testUtils';
 
-describe('supports drag creation', () => {
-  let layout: LayoutManager | null = null;
+// Mock jQuery dimension methods and visibility that jsdom doesn't support properly
+const setupDimensionMocks = () => {
+  // Store original methods
+  const originalOffset = $.fn.offset;
+  const originalWidth = $.fn.width;
+  const originalHeight = $.fn.height;
+  const originalOuterWidth = $.fn.outerWidth;
+  const originalOuterHeight = $.fn.outerHeight;
+  const originalIs = $.fn.is;
 
-  // Mock jQuery dimension methods and visibility that jsdom doesn't support properly
-  const setupDimensionMocks = () => {
-    // Store original methods
-    const originalOffset = $.fn.offset;
-    const originalWidth = $.fn.width;
-    const originalHeight = $.fn.height;
-    const originalOuterWidth = $.fn.outerWidth;
-    const originalOuterHeight = $.fn.outerHeight;
-    const originalIs = $.fn.is;
+  const getDimension = (
+    el: JQuery,
+    dimension: 'width' | 'height',
+    defaultSize: number
+  ): number => {
+    if (el.length === 0) return 0;
+    const element = el[0];
+    if (element instanceof HTMLElement) {
+      const value = parseInt(element.style[dimension], 10);
+      if (!isNaN(value)) return value;
+    }
+    // Default sizes for layout elements
+    const layoutClasses = [
+      'lm_goldenlayout',
+      'lm_item_container',
+      'lm_content',
+      'lm_root',
+      'lm_stack',
+      'lm_items',
+      'lm_item',
+    ];
+    for (const cls of layoutClasses) {
+      if (el.hasClass(cls)) return defaultSize;
+    }
+    return 100;
+  };
 
-    const getDimension = (
-      el: JQuery,
-      dimension: 'width' | 'height',
-      defaultSize: number
-    ): number => {
-      if (el.length === 0) return 0;
-      const element = el[0];
-      if (element instanceof HTMLElement) {
-        const value = parseInt(element.style[dimension], 10);
-        if (!isNaN(value)) return value;
-      }
-      // Default sizes for layout elements
+  // Mock offset - only handles getter case (returns coordinates)
+  $.fn.offset = function (this: JQuery) {
+    if (this.length === 0) return undefined;
+    return { left: 0, top: 0 };
+  } as typeof $.fn.offset;
+
+  // Mock width - handles both getter and setter (for chaining)
+  $.fn.width = function (this: JQuery, value?: number | string) {
+    if (value !== undefined) {
+      // Setter - store value and return this for chaining
+      this.each(function () {
+        if (this instanceof HTMLElement) {
+          this.style.width = typeof value === 'number' ? `${value}px` : value;
+        }
+      });
+      return this;
+    }
+    // Getter
+    return getDimension(this, 'width', 800);
+  } as typeof $.fn.width;
+
+  // Mock height - handles both getter and setter (for chaining)
+  $.fn.height = function (this: JQuery, value?: number | string) {
+    if (value !== undefined) {
+      // Setter - store value and return this for chaining
+      this.each(function () {
+        if (this instanceof HTMLElement) {
+          this.style.height = typeof value === 'number' ? `${value}px` : value;
+        }
+      });
+      return this;
+    }
+    // Getter
+    return getDimension(this, 'height', 600);
+  } as typeof $.fn.height;
+
+  // Mock outerWidth/outerHeight as getters only
+  $.fn.outerWidth = function (this: JQuery) {
+    return getDimension(this, 'width', 800);
+  } as typeof $.fn.outerWidth;
+
+  $.fn.outerHeight = function (this: JQuery) {
+    return getDimension(this, 'height', 600);
+  } as typeof $.fn.outerHeight;
+
+  // Mock is(':visible') - jsdom doesn't compute visibility
+  $.fn.is = function (this: JQuery, selector: string) {
+    if (selector === ':visible') {
+      // Consider layout elements as visible
+      if (this.length === 0) return false;
       const layoutClasses = [
         'lm_goldenlayout',
         'lm_item_container',
@@ -41,89 +103,26 @@ describe('supports drag creation', () => {
         'lm_item',
       ];
       for (const cls of layoutClasses) {
-        if (el.hasClass(cls)) return defaultSize;
+        if (this.hasClass(cls)) return true;
       }
-      return 100;
-    };
+      // Default to visible for elements in the document
+      return document.body.contains(this[0]);
+    }
+    return originalIs.call(this, selector);
+  } as typeof $.fn.is;
 
-    // Mock offset - only handles getter case (returns coordinates)
-    $.fn.offset = function (this: JQuery) {
-      if (this.length === 0) return undefined;
-      return { left: 0, top: 0 };
-    } as typeof $.fn.offset;
-
-    // Mock width - handles both getter and setter (for chaining)
-    $.fn.width = function (this: JQuery, value?: number | string) {
-      if (value !== undefined) {
-        // Setter - store value and return this for chaining
-        this.each(function () {
-          if (this instanceof HTMLElement) {
-            this.style.width = typeof value === 'number' ? `${value}px` : value;
-          }
-        });
-        return this;
-      }
-      // Getter
-      return getDimension(this, 'width', 800);
-    } as typeof $.fn.width;
-
-    // Mock height - handles both getter and setter (for chaining)
-    $.fn.height = function (this: JQuery, value?: number | string) {
-      if (value !== undefined) {
-        // Setter - store value and return this for chaining
-        this.each(function () {
-          if (this instanceof HTMLElement) {
-            this.style.height =
-              typeof value === 'number' ? `${value}px` : value;
-          }
-        });
-        return this;
-      }
-      // Getter
-      return getDimension(this, 'height', 600);
-    } as typeof $.fn.height;
-
-    // Mock outerWidth/outerHeight as getters only
-    $.fn.outerWidth = function (this: JQuery) {
-      return getDimension(this, 'width', 800);
-    } as typeof $.fn.outerWidth;
-
-    $.fn.outerHeight = function (this: JQuery) {
-      return getDimension(this, 'height', 600);
-    } as typeof $.fn.outerHeight;
-
-    // Mock is(':visible') - jsdom doesn't compute visibility
-    $.fn.is = function (this: JQuery, selector: string) {
-      if (selector === ':visible') {
-        // Consider layout elements as visible
-        if (this.length === 0) return false;
-        const layoutClasses = [
-          'lm_goldenlayout',
-          'lm_item_container',
-          'lm_content',
-          'lm_root',
-          'lm_stack',
-          'lm_items',
-          'lm_item',
-        ];
-        for (const cls of layoutClasses) {
-          if (this.hasClass(cls)) return true;
-        }
-        // Default to visible for elements in the document
-        return document.body.contains(this[0]);
-      }
-      return originalIs.call(this, selector);
-    } as typeof $.fn.is;
-
-    return () => {
-      $.fn.offset = originalOffset;
-      $.fn.width = originalWidth;
-      $.fn.height = originalHeight;
-      $.fn.outerWidth = originalOuterWidth;
-      $.fn.outerHeight = originalOuterHeight;
-      $.fn.is = originalIs;
-    };
+  return () => {
+    $.fn.offset = originalOffset;
+    $.fn.width = originalWidth;
+    $.fn.height = originalHeight;
+    $.fn.outerWidth = originalOuterWidth;
+    $.fn.outerHeight = originalOuterHeight;
+    $.fn.is = originalIs;
   };
+};
+
+describe('supports drag creation', () => {
+  let layout: LayoutManager | null = null;
 
   afterEach(() => {
     cleanupLayout(layout);
@@ -228,5 +227,314 @@ describe('supports drag creation', () => {
     } finally {
       restoreMocks();
     }
+  });
+});
+
+describe('drags existing items', () => {
+  let layout: LayoutManager | null = null;
+  let restoreMocks: (() => void) | null = null;
+
+  beforeEach(() => {
+    restoreMocks = setupDimensionMocks();
+  });
+
+  afterEach(() => {
+    cleanupLayout(layout);
+    layout = null;
+    restoreMocks?.();
+    restoreMocks = null;
+  });
+
+  function createComponent(id: string) {
+    return {
+      type: 'component' as const,
+      id,
+      componentState: { html: `<div class="${id}"></div>` },
+      componentName: 'testComponent',
+    };
+  }
+
+  function getConfigContent() {
+    return JSON.stringify(layout?.toConfig().content);
+  }
+
+  /** Picks up the tab of the first item in the stack at the given path and moves it to the given position */
+  function startTabDrag(x: number, y: number, stackPath = 'stack') {
+    const tab = verifyPath(stackPath, layout!).header.tabs[0].element;
+
+    const mousedown = $.Event('mousedown') as JQuery.TriggeredEvent;
+    mousedown.pageX = 10;
+    mousedown.pageY = 10;
+    mousedown.button = 0;
+    tab.trigger(mousedown);
+
+    const mousemove = $.Event('mousemove') as JQuery.TriggeredEvent;
+    mousemove.pageX = x;
+    mousemove.pageY = y;
+    $(document).trigger(mousemove);
+  }
+
+  function pressEscape() {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+  }
+
+  it('does not change the layout until the item is dropped', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const initialContent = getConfigContent();
+
+    // Right edge of the stack body
+    startTabDrag(700, 300);
+
+    expect($('.lm_dragProxy').length).toBe(1);
+    expect(getConfigContent()).toBe(initialContent);
+    expect(verifyPath('stack', layout).contentItems.length).toBe(2);
+
+    $(document).trigger('mouseup');
+
+    expect($('.lm_dragProxy').length).toBe(0);
+    expect(verifyPath('row.0.stack.0', layout).config.id).toBe('b');
+    expect(verifyPath('row.1.stack.0', layout).config.id).toBe('a');
+  });
+
+  it('shows a dropped item while it is in the document', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const { container } = verifyPath('stack.0', layout);
+    const isInDocumentWhenShown: boolean[] = [];
+    container.on('shown', () => {
+      isInDocumentWhenShown.push(
+        document.body.contains(container.getElement()[0])
+      );
+    });
+
+    // Right edge of the stack body, so the item is wrapped in a new stack
+    startTabDrag(700, 300);
+    $(document).trigger('mouseup');
+
+    expect(verifyPath('row.1.stack.0', layout).config.id).toBe('a');
+    expect(isInDocumentWhenShown).toEqual([true]);
+  });
+
+  it('cancels the drag with Escape', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const initialContent = getConfigContent();
+    const onItemDropped = jest.fn();
+    layout.on('itemDropped', onItemDropped);
+
+    startTabDrag(700, 300);
+    pressEscape();
+
+    expect($('.lm_dragProxy').length).toBe(0);
+    expect(onItemDropped).toHaveBeenCalledTimes(1);
+
+    $(document).trigger('mouseup');
+
+    expect(getConfigContent()).toBe(initialContent);
+    expect($('.a').length).toBe(1);
+  });
+
+  it('leaves the layout unchanged when dropped on its own single item stack', async () => {
+    layout = await createLayout({
+      content: [{ type: 'stack', content: [createComponent('a')] }],
+    });
+    const initialContent = getConfigContent();
+    const stack = verifyPath('stack', layout);
+
+    startTabDrag(300, 300);
+    $(document).trigger('mouseup');
+
+    expect(getConfigContent()).toBe(initialContent);
+    expect(verifyPath('stack', layout)).toBe(stack);
+    expect(stack.element.find('.a').length).toBe(1);
+  });
+
+  it('does not emit stateChanged while dragging from a maximised stack', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const stack = verifyPath('stack', layout);
+    stack.toggleMaximise();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const initialContent = getConfigContent();
+    const onStateChanged = jest.fn();
+    layout.on('stateChanged', onStateChanged);
+
+    startTabDrag(700, 300);
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    expect(stack.isMaximised).toBe(false);
+    expect(onStateChanged).not.toHaveBeenCalled();
+
+    pressEscape();
+
+    expect(stack.isMaximised).toBe(true);
+    expect(getConfigContent()).toBe(initialContent);
+  });
+
+  it('does not drop an item into its own descendants', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'column',
+              title: 'column',
+              content: [{ type: 'stack', content: [createComponent('a')] }],
+            },
+          ],
+        },
+      ],
+    });
+    const initialContent = getConfigContent();
+    // Make the inner stack's header the smallest area under the pointer, so it would be the drop target
+    const innerHeader = verifyPath('stack.0.column.0.stack', layout).header
+      .element[0] as HTMLElement;
+    innerHeader.style.width = '40px';
+    innerHeader.style.height = '20px';
+
+    startTabDrag(30, 15);
+    $(document).trigger('mouseup');
+
+    expect(getConfigContent()).toBe(initialContent);
+    expect(verifyPath('stack.0.column.0.stack.0', layout).config.id).toBe('a');
+  });
+
+  it('drops an item into an ancestor stack that removing it would empty', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'column',
+              title: 'column',
+              content: [{ type: 'stack', content: [createComponent('a')] }],
+            },
+          ],
+        },
+      ],
+    });
+    const outerStack = verifyPath('stack', layout);
+    // Make the outer stack's header the smallest area under the pointer, so it is the drop target
+    const outerHeader = outerStack.header.element[0] as HTMLElement;
+    outerHeader.style.width = '40px';
+    outerHeader.style.height = '20px';
+
+    startTabDrag(30, 15, 'stack.0.column.0.stack');
+    $(document).trigger('mouseup');
+
+    expect(verifyPath('stack', layout)).toBe(outerStack);
+    expect(outerStack.contentItems.length).toBe(1);
+    expect(outerStack.contentItems[0].config.id).toBe('a');
+    expect(outerStack.element.find('.a').length).toBe(1);
+  });
+
+  it('shows a row or column tab dropped on a root edge', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'column',
+              title: 'column',
+              content: [{ type: 'stack', content: [createComponent('a')] }],
+            },
+            createComponent('b'),
+          ],
+        },
+      ],
+    });
+    const column = verifyPath('stack.0', layout);
+
+    // Left edge of the root
+    startTabDrag(20, 300);
+    $(document).trigger('mouseup');
+
+    expect(verifyPath('row.0', layout)).toBe(column);
+    expect(column.element[0].style.display).not.toBe('none');
+    expect($('.a').closest('.lm_item_container')[0].style.display).not.toBe(
+      'none'
+    );
+  });
+
+  it('cancels a drag from a drag source and can drag from it again', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'component',
+              componentState: { html: '<div id="dragsource"></div>' },
+              componentName: 'testComponent',
+            },
+          ],
+        },
+      ],
+    });
+    const initialContent = getConfigContent();
+    const dragSrc = layout.root.contentItems[0].element.find('#dragsource');
+    layout.createDragSource(dragSrc, {
+      type: 'component',
+      componentState: { html: '<div class="dragged"></div>' },
+      componentName: 'testComponent',
+    });
+
+    const drag = () => {
+      const mousedown = $.Event('mousedown') as JQuery.TriggeredEvent;
+      mousedown.pageX = 100;
+      mousedown.pageY = 100;
+      mousedown.button = 0;
+      dragSrc.trigger(mousedown);
+
+      const mousemove = $.Event('mousemove') as JQuery.TriggeredEvent;
+      mousemove.pageX = 150;
+      mousemove.pageY = 150;
+      $(document).trigger(mousemove);
+    };
+
+    drag();
+    expect($('.dragged').length).toBe(1);
+    pressEscape();
+    $(document).trigger('mouseup');
+
+    expect($('.dragged').length).toBe(0);
+    expect(getConfigContent()).toBe(initialContent);
+
+    drag();
+    $(document).trigger('mouseup');
+
+    expect(verifyPath('row.0', layout)?.element.find('.dragged').length).toBe(
+      1
+    );
   });
 });

@@ -41,6 +41,7 @@ export default class DragSource {
     );
     this._dragListener.on('dragStart', this._onDragStart, this);
     this._dragListener.on('dragStop', this._createDragListener, this);
+    this._dragListener.on('dragCancel', this._createDragListener, this);
     return this._dragListener;
   }
 

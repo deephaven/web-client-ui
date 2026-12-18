@@ -190,10 +190,6 @@ export default class Tab {
    * @param y The tabs absolute y position
    */
   _onDragStart(x: number, y: number) {
-    if (this.contentItem.parent?.isMaximised) {
-      this.contentItem.parent.toggleMaximise();
-    }
-
     if (!this._dragListener) {
       return;
     }

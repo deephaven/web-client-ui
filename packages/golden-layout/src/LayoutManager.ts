@@ -157,6 +157,8 @@ export class LayoutManager extends EventEmitter {
   private _reactChildMap = new Map<string, React.ReactNode>();
   private _reactChildren: React.ReactNode = null;
   private _initialHeaderHeight: number;
+  private _isStateChangeDeferred = false;
+  private _hasDeferredStateChange = false;
 
   width: number | null = null;
   height: number | null = null;
@@ -811,6 +813,33 @@ export class LayoutManager extends EventEmitter {
       : contentItem.element;
   }
 
+  emit(eventName: string, ...args: unknown[]) {
+    if (eventName === 'stateChanged' && this._isStateChangeDeferred) {
+      this._hasDeferredStateChange = true;
+      return;
+    }
+    super.emit(eventName, ...args);
+  }
+
+  /**
+   * Holds back `stateChanged` until `_$resumeStateChanges` is called, so temporary
+   * changes made while dragging (e.g. minimising a maximised stack) aren't persisted
+   */
+  _$deferStateChanges() {
+    this._isStateChangeDeferred = true;
+  }
+
+  /**
+   * Emits a single `stateChanged` if any were held back by `_$deferStateChanges`
+   */
+  _$resumeStateChanges() {
+    this._isStateChangeDeferred = false;
+    if (this._hasDeferredStateChange) {
+      this._hasDeferredStateChange = false;
+      this.emit('stateChanged');
+    }
+  }
+
   _$maximiseItem(contentItem: AbstractContentItem) {
     if (this._maximisedItem !== null) {
       this._$minimiseItem(this._maximisedItem);
@@ -913,8 +942,19 @@ export class LayoutManager extends EventEmitter {
     this._itemAreas.push(...areas);
   }
 
-  _$calculateItemAreas() {
+  /**
+   * @param draggedItem The item being dragged. It and its descendants aren't valid drop targets.
+   */
+  _$calculateItemAreas(draggedItem?: AbstractContentItem) {
     const allContentItems = this._getAllContentItems();
+    const isInDraggedItem = (item: AbstractContentItem) => {
+      for (let i: AbstractContentItem | null = item; i != null; i = i.parent) {
+        if (i === draggedItem) {
+          return true;
+        }
+      }
+      return false;
+    };
     this._itemAreas = [];
 
     /**
@@ -932,7 +972,7 @@ export class LayoutManager extends EventEmitter {
 
     for (let i = 0; i < allContentItems.length; i++) {
       const item = allContentItems[i];
-      if (!isStack(item)) {
+      if (!isStack(item) || isInDraggedItem(item)) {
         continue;
       }
 

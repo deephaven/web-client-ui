@@ -277,8 +277,10 @@ export default class Stack extends AbstractContentItem {
     const dimension = isVertical ? 'height' : 'width';
 
     /*
-     * The content item can be either a component or a stack. If it is a component, wrap it into a stack
+     * The content item can be either a component or a stack. If it is a component, wrap it into a stack.
+     * The component is added after the stack is placed in the layout, so it is shown while in the document.
      */
+    let wrappedComponent: AbstractContentItem | null = null;
     if (isComponent(contentItem)) {
       const stack = this.layoutManager.createContentItem(
         {
@@ -288,7 +290,7 @@ export default class Stack extends AbstractContentItem {
         this
       );
       stack._$init();
-      stack.addChild(contentItem);
+      wrappedComponent = contentItem;
       contentItem = stack;
     }
 
@@ -322,6 +324,10 @@ export default class Stack extends AbstractContentItem {
       this.config[dimension] = 50;
       contentItem.config[dimension] = 50;
       rowOrColumn.callDownwards('setSize');
+    }
+
+    if (wrappedComponent != null) {
+      contentItem.addChild(wrappedComponent);
     }
   }
 
@@ -573,6 +579,18 @@ export default class Stack extends AbstractContentItem {
         (this.header.element.offset()?.top ?? 0) +
         (this.header.element.innerHeight() ?? 0),
     });
+  }
+
+  /**
+   * The header drop index is chosen while the dragged tab is still in this stack.
+   * Shift it to account for that tab being removed right before the drop.
+   *
+   * @param removedIndex The index of the child removed from this stack
+   */
+  _$adjustDropIndexForRemovedChild(removedIndex: number) {
+    if (this._dropIndex != null && removedIndex < this._dropIndex) {
+      this._dropIndex -= 1;
+    }
   }
 
   _resetHeaderDropZone() {

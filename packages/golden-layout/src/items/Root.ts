@@ -81,10 +81,10 @@ export default class Root extends AbstractContentItem {
   }
 
   _$onDrop(contentItem: AbstractContentItem, area: ItemArea) {
-    var stack;
-
+    // The component is added after the stack is placed in the layout, so it is shown while in the document
+    let wrappedComponent: AbstractContentItem | null = null;
     if (isComponent(contentItem)) {
-      stack = this.layoutManager.createContentItem(
+      const stack = this.layoutManager.createContentItem(
         {
           type: 'stack',
           header: contentItem.config.header || {},
@@ -92,7 +92,7 @@ export default class Root extends AbstractContentItem {
         this
       );
       stack._$init();
-      stack.addChild(contentItem);
+      wrappedComponent = contentItem;
       contentItem = stack;
     }
 
@@ -126,6 +126,10 @@ export default class Root extends AbstractContentItem {
         contentItem.config[dimension] = sibling.config[dimension];
         column.callDownwards('setSize');
       }
+    }
+
+    if (wrappedComponent != null) {
+      contentItem.addChild(wrappedComponent);
     }
   }
 }

@@ -112,26 +112,54 @@ class DragListener extends EventEmitter {
 
   onMouseUp(oEvent: DragListenerEvent) {
     if (this._timeout != null) {
-      clearTimeout(this._timeout);
-      this._oDocument?.unbind('mousemove', this.onMouseMove);
-      this._oDocument?.unbind('mouseup', this.onMouseUp);
-      this._oDocument?.find('iframe')?.css('pointer-events', '');
+      const wasDragging = this._stopListening();
 
-      if (this._bDragging === true) {
-        this._bDragging = false;
+      if (wasDragging) {
         this.emit('dragStop', oEvent, this._nOriginalX + this._nX);
       }
 
-      // after dragStop, so that .lm_dragging is removed after size is processed
-      // and any overflow: hidden remains applied during the calculations
-      this._eBody?.removeClass('lm_dragging');
-      this._root?.childElementContainer.removeClass('lm_dragging');
-      if (!(this._eElement instanceof Window)) {
-        this._eElement?.removeClass('lm_dragging');
-      }
-
-      if (this._destroyAfterMouseUp) this.destroy();
+      this._finishDrag();
     }
+  }
+
+  /**
+   * Ends an active drag without dropping. Emits `dragCancel` instead of `dragStop`.
+   */
+  cancelDrag() {
+    if (!this._bDragging) {
+      return;
+    }
+
+    this._stopListening();
+    this.emit('dragCancel');
+    this._finishDrag();
+  }
+
+  /**
+   * Stops tracking the mouse for the current drag
+   * @returns true if a drag was in progress
+   */
+  private _stopListening() {
+    clearTimeout(this._timeout);
+    this._oDocument?.unbind('mousemove', this.onMouseMove);
+    this._oDocument?.unbind('mouseup', this.onMouseUp);
+    this._oDocument?.find('iframe')?.css('pointer-events', '');
+
+    const wasDragging = this._bDragging;
+    this._bDragging = false;
+    return wasDragging;
+  }
+
+  private _finishDrag() {
+    // after dragStop, so that .lm_dragging is removed after size is processed
+    // and any overflow: hidden remains applied during the calculations
+    this._eBody?.removeClass('lm_dragging');
+    this._root?.childElementContainer.removeClass('lm_dragging');
+    if (!(this._eElement instanceof Window)) {
+      this._eElement?.removeClass('lm_dragging');
+    }
+
+    if (this._destroyAfterMouseUp) this.destroy();
   }
 
   _startDrag() {
