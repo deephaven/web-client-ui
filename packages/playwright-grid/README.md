@@ -45,8 +45,18 @@ the grid keeps the snapshot in sync with the viewport, so a helper never reports
 a viewport the grid has already scrolled away from. Helpers can be called
 concurrently, e.g. with `Promise.all`.
 
-The snapshot describes text and positions, not colours. To check something only
-shown by colour, such as selection, formatting, or a hover highlight, read the
+Check which cells are selected with `getSelectedCells` or `getSelectedRows`, and
+where the cursor is with `getCursorCell`. These only cover the viewport, so use
+`getGridDescription` for the size of the whole selection.
+
+```ts
+await clickCell(grid, 'Key', 1);
+await clickCell(grid, 'Key', 3, { modifiers: ['Shift'] });
+await expect.poll(() => getSelectedRows(grid)).toEqual([1, 2, 3]);
+```
+
+The snapshot describes text, positions, and selection, not colours. To check
+something only shown by colour, such as formatting or a hover highlight, read the
 canvas pixels with `getCellBackgroundColor` or `getCanvasColor` and compare them
 against colours read before the change, rather than hard coding theme colours.
 
@@ -68,6 +78,9 @@ expect(await getCellBackgroundColor(grid, 'Key', 5)).not.toBe(before);
 | `getColumnHeaderGroupRect(grid, name, options?)` | The bounds of a column header group, relative to the top left of the canvas |
 | `clickColumnHeaderGroup(grid, name, options?)`   | Click the centre of a column header group                                   |
 | `getVisibleRows(grid)`                           | The visible row indexes in the viewport                                     |
+| `getSelectedCells(grid)`                         | The selected cells in the viewport, by visible column and row index         |
+| `getSelectedRows(grid)`                          | The rows in the viewport with at least one selected cell                    |
+| `getCursorCell(grid)`                            | The cell the cursor is on, whether or not it is selected                    |
 | `getCellText(grid, column, row)`                 | The text rendered in a cell                                                 |
 | `getColumnCellTexts(grid, column)`               | The text of every cell in a column in the viewport, top to bottom           |
 | `getCellRect(grid, column, row)`                 | The bounds of a cell, relative to the top left of the canvas                |

@@ -128,7 +128,6 @@ class GridTokenMouseHandler extends GridMouseHandler {
       const { model } = grid.props;
 
       // After 1 second, select the row and if it is an input table, start editing
-      grid.clearSelectedRanges();
       grid.focus();
       grid.handleKeySelectAt({ column, row }, 'replace');
       if (

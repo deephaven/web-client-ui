@@ -7,7 +7,10 @@ import type GridMetrics from './GridMetrics';
 import { type ModelIndex } from './GridMetrics';
 import GridModel from './GridModel';
 import { type GridRenderState } from './GridRendererTypes';
+import GridRange from './GridRange';
 import MockGridModel from './MockGridModel';
+import { RangedSelection } from './RangedSelection';
+import { type Selection } from './Selection';
 
 const COLUMN_WIDTH = 100;
 const ROW_HEIGHT = 20;
@@ -106,9 +109,11 @@ function makeMetrics({
 function renderFallback({
   model = MODEL,
   metrics = makeMetrics(),
+  selection,
 }: {
   model?: GridModel;
   metrics?: GridMetrics | null;
+  selection?: Selection;
 } = {}) {
   // The grid replays its most recent draw to each new listener, then notifies
   // them again on every draw after that
@@ -121,7 +126,7 @@ function renderFallback({
     const renderState = {
       model,
       metrics: currentMetrics,
-      selectedRanges: [],
+      selection,
     } as unknown as GridRenderState;
     listeners.forEach(listener => listener(renderState));
   };
@@ -220,6 +225,29 @@ it('locates each cell by its column, row, and position on screen', async () => {
   expect(cell).toHaveAttribute('data-grid-column', '1');
   expect(cell).toHaveAttribute('data-grid-row', '0');
   expect(cell).toHaveAttribute('data-grid-rect', '130,30,100,20');
+});
+
+it('marks the selected cells and the cursor cell', async () => {
+  renderFallback({
+    selection: new RangedSelection(
+      [new GridRange(0, 0, 0, 0)],
+      () => MODEL
+    ).withCursor(1, 1),
+  });
+
+  await describeContents();
+
+  const selected = screen.getByText('0,0');
+  expect(selected).toHaveAttribute('data-grid-selected');
+  expect(selected).not.toHaveAttribute('data-grid-cursor');
+
+  const cursor = screen.getByText('1,1');
+  expect(cursor).toHaveAttribute('data-grid-cursor');
+  expect(cursor).not.toHaveAttribute('data-grid-selected');
+
+  const other = screen.getByText('1,0');
+  expect(other).not.toHaveAttribute('data-grid-selected');
+  expect(other).not.toHaveAttribute('data-grid-cursor');
 });
 
 it('announces the description of the viewport', async () => {
