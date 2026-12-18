@@ -48,6 +48,7 @@ import {
   type DehydratedPanelProps,
 } from '@deephaven/dashboard';
 import {
+  AppControlsMenu,
   ConsolePlugin,
   InputFilterEvent,
   MarkdownEvent,
@@ -96,7 +97,6 @@ import {
 } from '@deephaven/app-utils';
 import JSZip from 'jszip';
 import SettingsMenu from '../settings/SettingsMenu';
-import AppControlsMenu from './AppControlsMenu';
 import { getLayoutStorage, getServerConfigValues } from '../redux';
 import './AppMainContainer.css';
 import WidgetList, { type WindowMouseEvent } from './WidgetList';
