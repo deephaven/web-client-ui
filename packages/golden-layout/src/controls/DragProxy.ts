@@ -273,6 +273,17 @@ export default class DragProxy extends EventEmitter {
     this._layoutManager.dropTargetIndicator?.hide();
     this._removeFromTree(area);
     area.contentItem._$onDrop(this._contentItem, area);
+
+    // Its old stack hid the item when activating a sibling. Stacks show the item they add,
+    // but rows, columns and root don't, so show it here.
+    if (
+      !this._rendersContent &&
+      this._contentItem.parent != null &&
+      !isStack(this._contentItem.parent)
+    ) {
+      this._contentItem._$show();
+    }
+
     this._finish();
   }
 

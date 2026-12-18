@@ -457,6 +457,35 @@ describe('drags existing items', () => {
     expect(outerStack.element.find('.a').length).toBe(1);
   });
 
+  it('shows a row or column tab dropped on a root edge', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'column',
+              title: 'column',
+              content: [{ type: 'stack', content: [createComponent('a')] }],
+            },
+            createComponent('b'),
+          ],
+        },
+      ],
+    });
+    const column = verifyPath('stack.0', layout);
+
+    // Left edge of the root
+    startTabDrag(20, 300);
+    $(document).trigger('mouseup');
+
+    expect(verifyPath('row.0', layout)).toBe(column);
+    expect(column.element[0].style.display).not.toBe('none');
+    expect($('.a').closest('.lm_item_container')[0].style.display).not.toBe(
+      'none'
+    );
+  });
+
   it('cancels a drag from a drag source and can drag from it again', async () => {
     layout = await createLayout({
       content: [
