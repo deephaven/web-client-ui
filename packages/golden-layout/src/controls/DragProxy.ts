@@ -78,6 +78,8 @@ export default class DragProxy extends EventEmitter {
     this._dragListener.on('dragCancel', this._onCancel, this);
     document.addEventListener('keydown', this._onKeyDown, true);
 
+    this._layoutManager._$deferStateChanges();
+
     if (originalParent?.isMaximised === true) {
       this._wasMaximised = true;
       originalParent.toggleMaximise();
@@ -114,7 +116,7 @@ export default class DragProxy extends EventEmitter {
       this.childElementContainer.append(contentItem.element);
     }
 
-    this._layoutManager._$calculateItemAreas();
+    this._layoutManager._$calculateItemAreas(this._contentItem);
 
     $(document.body).append(this.element);
 
@@ -312,6 +314,7 @@ export default class DragProxy extends EventEmitter {
 
     this.element.remove();
 
+    this._layoutManager._$resumeStateChanges();
     this._layoutManager.emit('itemDropped', this._contentItem);
   }
 

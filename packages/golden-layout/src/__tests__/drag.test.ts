@@ -370,6 +370,63 @@ describe('drags existing items', () => {
     expect(stack.element.find('.a').length).toBe(1);
   });
 
+  it('does not emit stateChanged while dragging from a maximised stack', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const stack = verifyPath('stack', layout);
+    stack.toggleMaximise();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const initialContent = getConfigContent();
+    const onStateChanged = jest.fn();
+    layout.on('stateChanged', onStateChanged);
+
+    startTabDrag(700, 300);
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    expect(stack.isMaximised).toBe(false);
+    expect(onStateChanged).not.toHaveBeenCalled();
+
+    pressEscape();
+
+    expect(stack.isMaximised).toBe(true);
+    expect(getConfigContent()).toBe(initialContent);
+  });
+
+  it('does not drop an item into its own descendants', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'column',
+              title: 'column',
+              content: [{ type: 'stack', content: [createComponent('a')] }],
+            },
+          ],
+        },
+      ],
+    });
+    const initialContent = getConfigContent();
+    // Make the inner stack's header the smallest area under the pointer, so it would be the drop target
+    const innerHeader = verifyPath('stack.0.column.0.stack', layout).header
+      .element[0] as HTMLElement;
+    innerHeader.style.width = '40px';
+    innerHeader.style.height = '20px';
+
+    startTabDrag(30, 15);
+    $(document).trigger('mouseup');
+
+    expect(getConfigContent()).toBe(initialContent);
+    expect(verifyPath('stack.0.column.0.stack.0', layout).config.id).toBe('a');
+  });
+
   it('cancels a drag from a drag source and can drag from it again', async () => {
     layout = await createLayout({
       content: [
