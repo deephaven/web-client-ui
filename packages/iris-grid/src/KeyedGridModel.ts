@@ -1,7 +1,12 @@
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import type { GridRange, ModelIndex, VisibleIndex } from '@deephaven/grid';
 
-/** Model that exposes key-column metadata for selection purposes. */
+/**
+ * Model that exposes key-column metadata for selection purposes. Its
+ * `valueForCell` must return `undefined` for a row that has not loaded and
+ * `null` for a null value, so a selection waits for the key of a row that has
+ * not loaded instead of selecting the null key.
+ */
 export interface KeyedGridModel {
   /** Model column indices forming the row key for selection purposes. Empty for non-keyed tables. */
   readonly selectionKeyColumnIndices: readonly ModelIndex[];

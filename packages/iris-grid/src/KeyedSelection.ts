@@ -2,7 +2,7 @@ import { EMPTY_ARRAY, EMPTY_MAP } from '@deephaven/utils';
 import {
   type CommitGestureOptions,
   type GestureExtendOptions,
-  type GridRange,
+  GridRange,
   type GridRangeIndex,
   type ModelIndex,
   type SELECTION_DIRECTION,
@@ -32,6 +32,15 @@ export function serializeKeyValues(values: readonly unknown[]): string {
     }
     return value;
   });
+}
+
+/**
+ * True when every key value of a row has loaded. The model reads `undefined`
+ * for a row that has not loaded and `null` for a null value, but both
+ * serialize to the same key.
+ */
+function isLoaded(data: { values: readonly unknown[] }): boolean {
+  return !data.values.includes(undefined);
 }
 
 /**
@@ -181,7 +190,7 @@ export class KeyedSelection implements Selection {
         const clampedEnd = Math.min(last, viewBottom);
         for (let r = clampedStart; r <= clampedEnd; r += 1) {
           const data = this.getRowKeyData(r);
-          if (data != null) keys.add(data.key);
+          if (data != null && isLoaded(data)) keys.add(data.key);
         }
       }
       this.gestureKeys = keys;
@@ -231,6 +240,58 @@ export class KeyedSelection implements Selection {
     return { key: serializeKeyValues(values), values };
   }
 
+  /**
+   * Returns the key used to follow a row as it moves, or `null` to fall back
+   * to its row hint until the row loads.
+   */
+  private getTrackingKey(row: GridRangeIndex): string | null {
+    if (row == null) return null;
+    const data = this.getRowKeyData(row);
+    if (data == null || !isLoaded(data)) return null;
+    return data.key;
+  }
+
+  /**
+   * Reads the key of every keyable row in the ranges, or returns `null` when a
+   * row has not loaded and the keys need to be fetched instead.
+   */
+  private readLoadedKeys(
+    ranges: readonly GridRange[]
+  ): Map<string, readonly unknown[]> | null {
+    const { viewport } = this.getModel();
+    const top = viewport?.top ?? 0;
+    const bottom = viewport?.bottom ?? 0;
+    // The model loads a page either side of the viewport, and the viewport
+    // can move before its data arrives, so each row is checked. Rows further
+    // out have not loaded, which keeps a large range from being scanned.
+    const page = bottom - top + 1;
+    for (let i = 0; i < ranges.length; i += 1) {
+      const { startRow, endRow } = ranges[i];
+      if (
+        startRow != null &&
+        (Math.min(startRow, endRow ?? startRow) < top - page ||
+          Math.max(startRow, endRow ?? startRow) > bottom + page)
+      ) {
+        return null;
+      }
+    }
+    const keyValues = new Map<string, readonly unknown[]>();
+    for (let i = 0; i < ranges.length; i += 1) {
+      const { startRow, endRow } = ranges[i];
+      if (startRow == null) continue; // eslint-disable-line no-continue
+      const rEnd = endRow ?? startRow;
+      const high = Math.max(startRow, rEnd);
+      for (let r = Math.min(startRow, rEnd); r <= high; r += 1) {
+        const data = this.getRowKeyData(r);
+        if (data != null) {
+          if (!isLoaded(data)) return null;
+          keyValues.set(data.key, data.values);
+        }
+      }
+    }
+    return keyValues;
+  }
+
   isEmpty(): boolean {
     // Inverted selection means all rows are selected — never empty.
     if (this.invertedSelection) return false;
@@ -265,9 +326,17 @@ export class KeyedSelection implements Selection {
     const data = this.getRowKeyData(row);
     if (data == null) return false;
     const { key } = data;
-    if (this.invertedSelection) return !this.selectedKeys.has(key);
+    // A row that has not loaded reads as a null key, so it does not match a
+    // selected key and is not excluded from select all. The load check comes
+    // last so rendering only pays for it on rows whose key matches.
+    if (this.invertedSelection) {
+      return !this.selectedKeys.has(key) || !isLoaded(data);
+    }
     // Include gesture preview keys so key-siblings highlight on mousedown without waiting for commit.
-    return this.selectedKeys.has(key) || this.gestureKeys.has(key);
+    return (
+      (this.selectedKeys.has(key) || this.gestureKeys.has(key)) &&
+      isLoaded(data)
+    );
   }
 
   // Only fully selected when the inversion covers every row (i.e. select-all).
@@ -297,6 +366,23 @@ export class KeyedSelection implements Selection {
     });
   }
 
+  /**
+   * Landing cell for a commit that waits for its keys. Pending rows do not read
+   * as selected, so keep the requested cell when it is in one of them.
+   */
+  private getPendingLandingCell(
+    cursor: CommitGestureOptions['cursor']
+  ): { row: GridRangeIndex; column: GridRangeIndex } | null {
+    if (
+      cursor?.row != null &&
+      cursor.column != null &&
+      GridRange.containsCell(this.overlayRanges, cursor.column, cursor.row)
+    ) {
+      return cursor;
+    }
+    return this.getCursorLandingCell();
+  }
+
   // Cursor / endpoint tracking. Rows are stored as `(key, rowHint)` pairs so
   // ticks that shuffle row indices resolve to the live row via
   // `findKeyInViewport`; columns don't drift and are kept as raw indices.
@@ -305,7 +391,7 @@ export class KeyedSelection implements Selection {
     column: VisibleIndex | null
   ): KeyedSelection {
     if (row === this.cursorRow && column === this.cursorColumn) return this;
-    const nextKey = row != null ? this.getRowKeyData(row)?.key ?? null : null;
+    const nextKey = this.getTrackingKey(row);
     return this.copyWith({
       cursorKey: nextKey,
       cursorRowHint: row,
@@ -320,7 +406,7 @@ export class KeyedSelection implements Selection {
     if (row === this.selectionEndRow && column === this.selectionEndColumn) {
       return this;
     }
-    const nextKey = row != null ? this.getRowKeyData(row)?.key ?? null : null;
+    const nextKey = this.getTrackingKey(row);
     return this.copyWith({
       selectionEndKey: nextKey,
       selectionEndRowHint: row,
@@ -363,7 +449,7 @@ export class KeyedSelection implements Selection {
    * keyboard extend) to the row's key. Passing `null` clears the anchor.
    */
   private withGestureAnchor(row: GridRangeIndex): KeyedSelection {
-    const nextKey = row != null ? this.getRowKeyData(row)?.key ?? null : null;
+    const nextKey = this.getTrackingKey(row);
     if (nextKey === this.anchorKey && row === this.anchorRow) return this;
     return this.copyWith({ anchorKey: nextKey, anchorRow: row });
   }
@@ -408,7 +494,8 @@ export class KeyedSelection implements Selection {
     let bestDist = Infinity;
     for (let r = viewTop; r <= viewBottom; r += 1) {
       const data = this.getRowKeyData(r);
-      if (data == null || data.key !== key) continue; // eslint-disable-line no-continue
+      // eslint-disable-next-line no-continue
+      if (data == null || data.key !== key || !isLoaded(data)) continue;
       if (hint == null) return r;
       const dist = Math.abs(r - hint);
       if (dist < bestDist) {
@@ -465,19 +552,27 @@ export class KeyedSelection implements Selection {
       // Mouse-down: keep overlayRanges pending. The overlay-to-committed
       // merge (add / toggle-off / consolidation) runs on mouse-up so a drag
       // can grow the overlay without prematurely folding it into selectedKeys.
-      return withCommittedCursor(this, this.getCursorLandingCell(), opts);
+      // A row that has not loaded does not read as selected, so keep the
+      // requested cell when it is one.
+      const target = opts.cursor?.row != null ? opts.cursor.row : null;
+      const targetData = target != null ? this.getRowKeyData(target) : null;
+      return withCommittedCursor(
+        this,
+        targetData != null && !isLoaded(targetData)
+          ? this.getPendingLandingCell(opts.cursor)
+          : this.getCursorLandingCell(),
+        opts
+      );
     }
 
-    // Scan ranges for endpoints and total row count
+    // Scan ranges for the first row and total row count
     let first: VisibleIndex | null = null;
-    let lastRow: VisibleIndex = 0;
     let rowCount = 0;
     for (let i = 0; i < this.overlayRanges.length; i += 1) {
       const { startRow, endRow } = this.overlayRanges[i];
       if (startRow == null) continue; // eslint-disable-line no-continue
       const rEnd = endRow ?? startRow;
       if (first === null) first = startRow;
-      lastRow = rEnd;
       rowCount += rEnd - startRow + 1;
     }
     if (first === null || rowCount === 0) return this;
@@ -503,49 +598,48 @@ export class KeyedSelection implements Selection {
         }
       }
 
-      // Multi-row ctrl+shift add that spans out-of-viewport should  defer
-      // to async resolution while preserving the already-committed keys.
-      if (!shouldToggle && !this.invertedSelection) {
-        const model = this.getModel();
-        const viewTop = model.viewport?.top ?? 0;
-        const viewBottom = model.viewport?.bottom ?? 0;
-        if (first < viewTop || lastRow > viewBottom) {
-          return withCommittedCursor(
-            this.copyWith({
-              overlayRanges: EMPTY_ARRAY,
-              pendingRanges: this.overlayRanges,
-            }),
-            this.getCursorLandingCell(),
-            opts
-          );
-        }
+      const added =
+        !shouldToggle && !this.invertedSelection
+          ? this.readLoadedKeys(this.overlayRanges)
+          : undefined;
+      if (added === null) {
+        // Adding rows that have not loaded should defer to async resolution
+        // while preserving the already-committed keys.
+        return withCommittedCursor(
+          this.copyWith({
+            overlayRanges: EMPTY_ARRAY,
+            pendingRanges: this.overlayRanges,
+          }),
+          this.getPendingLandingCell(opts.cursor),
+          opts
+        );
       }
-
       const nextKeyValues = new Map(this.selectedKeyValues);
-      for (let i = 0; i < this.overlayRanges.length; i += 1) {
-        const { startRow, endRow } = this.overlayRanges[i];
-        if (startRow == null) continue; // eslint-disable-line no-continue
-        const rEnd = endRow ?? startRow;
-        for (let r = startRow; r <= rEnd; r += 1) {
-          const data = this.getRowKeyData(r);
-          if (data == null) continue; // eslint-disable-line no-continue
-          const { key: k, values } = data;
-          if (shouldToggle) {
-            // Toggle off: every overlay row was already in lastCommitted, so
-            // ctrl+click / ctrl+drag flips them off.
-            if (this.invertedSelection) {
+      if (added !== undefined) {
+        added.forEach((values, k) => {
+          next.add(k);
+          nextKeyValues.set(k, values);
+        });
+      } else {
+        // Resolution only adds keys, so toggling off and select all exclusions
+        // leave rows that have not loaded as they are.
+        for (let i = 0; i < this.overlayRanges.length; i += 1) {
+          const { startRow, endRow } = this.overlayRanges[i];
+          if (startRow == null) continue; // eslint-disable-line no-continue
+          const rEnd = endRow ?? startRow;
+          for (let r = startRow; r <= rEnd; r += 1) {
+            const data = this.getRowKeyData(r);
+            if (data == null || !isLoaded(data)) continue; // eslint-disable-line no-continue
+            const { key: k, values } = data;
+            // Toggling off excludes the rows from select all or removes them,
+            // and adding to select all removes their exclusions.
+            if (shouldToggle && this.invertedSelection) {
               next.add(k);
               nextKeyValues.set(k, values);
             } else {
               next.delete(k);
               nextKeyValues.delete(k);
             }
-          } else if (this.invertedSelection) {
-            next.delete(k);
-            nextKeyValues.delete(k);
-          } else {
-            next.add(k);
-            nextKeyValues.set(k, values);
           }
         }
       }
@@ -562,24 +656,13 @@ export class KeyedSelection implements Selection {
     }
 
     // Regular click path: clearSelectedRanges emptied selectedKeys first.
-    // Multi-row shift selections may span out-of-viewport rows where valueForCell
-    // returns null. Defer those to async resolution in IrisGrid.
-    // Assumes shift+click/drag emits one contiguous overlay range; `first`/`lastRow`
-    // are that range's endpoints and drive the anchor/target endpoint capture below.
+    // Multi-row shift selections may span rows that have not loaded, where
+    // valueForCell returns undefined. Defer those to async resolution in IrisGrid.
     if (rowCount > 1) {
-      const model = this.getModel();
-      const viewTop = model.viewport?.top ?? 0;
-      const viewBottom = model.viewport?.bottom ?? 0;
-
-      // Fast path: entire range is in the viewport, so we can enumerate keys
+      // Fast path: entire range is loaded, so we can enumerate keys
       // synchronously and skip the async fetch race entirely.
-      if (first >= viewTop && lastRow <= viewBottom) {
-        const nextKeyValues = new Map<string, readonly unknown[]>();
-        for (let r = first; r <= lastRow; r += 1) {
-          const data = this.getRowKeyData(r);
-          if (data == null) continue; // eslint-disable-line no-continue
-          nextKeyValues.set(data.key, data.values);
-        }
+      const nextKeyValues = this.readLoadedKeys(this.overlayRanges);
+      if (nextKeyValues != null) {
         return withCommittedCursor(
           this.copyWith({
             selectedKeys: new Set(nextKeyValues.keys()),
@@ -603,12 +686,12 @@ export class KeyedSelection implements Selection {
           selectedKeyValues: EMPTY_MAP,
           pendingRanges: this.overlayRanges,
         }),
-        this.getCursorLandingCell(),
+        this.getPendingLandingCell(opts.cursor),
         opts
       );
     }
 
-    // Single-row path (rowCount === 1): first === lastRow.
+    // Single-row path (rowCount === 1): first is the only row.
     const row = first;
     const data = this.getRowKeyData(row);
     if (data == null) {
@@ -617,6 +700,18 @@ export class KeyedSelection implements Selection {
       return withCommittedCursor(
         this.copyWith({ overlayRanges: EMPTY_ARRAY }),
         this.getCursorLandingCell(),
+        opts
+      );
+    }
+    if (!isLoaded(data)) {
+      // Keyboard navigation such as Ctrl+End can land on a row that has not
+      // loaded. Defer to async resolution.
+      return withCommittedCursor(
+        this.copyWith({
+          overlayRanges: EMPTY_ARRAY,
+          pendingRanges: this.overlayRanges,
+        }),
+        this.getPendingLandingCell(opts.cursor),
         opts
       );
     }
@@ -699,55 +794,20 @@ export class KeyedSelection implements Selection {
       return new KeyedSelection({ getModel: this.getModel, ...carry });
     }
 
-    // Compute the true min/max across every range so the viewport check is
-    // correct even when input ranges arrive out of order or non-contiguous
-    // (e.g. plugin-driven programmatic selection).
-    let minRow: VisibleIndex | null = null;
-    let maxRow: VisibleIndex | null = null;
-    for (let i = 0; i < ranges.length; i += 1) {
-      const { startRow, endRow } = ranges[i];
-      if (startRow == null) continue; // eslint-disable-line no-continue
-      const rEnd = endRow ?? startRow;
-      const low = Math.min(startRow, rEnd);
-      const high = Math.max(startRow, rEnd);
-      if (minRow === null || low < minRow) minRow = low;
-      if (maxRow === null || high > maxRow) maxRow = high;
-    }
-    if (minRow === null || maxRow === null) {
-      return new KeyedSelection({ getModel: this.getModel, ...carry });
-    }
-
-    const model = this.getModel();
-    const viewTop = model.viewport?.top ?? 0;
-    const viewBottom = model.viewport?.bottom ?? 0;
-
-    // Fast path: every range fits in the viewport, so valueForCell answers
-    // synchronously with real values.
-    if (minRow >= viewTop && maxRow <= viewBottom) {
-      const next = new Set<string>();
-      const nextKeyValues = new Map<string, readonly unknown[]>();
-      for (let i = 0; i < ranges.length; i += 1) {
-        const { startRow, endRow } = ranges[i];
-        if (startRow == null) continue; // eslint-disable-line no-continue
-        const rEnd = endRow ?? startRow;
-        const low = Math.min(startRow, rEnd);
-        const high = Math.max(startRow, rEnd);
-        for (let r = low; r <= high; r += 1) {
-          const data = this.getRowKeyData(r);
-          if (data == null) continue; // eslint-disable-line no-continue
-          next.add(data.key);
-          nextKeyValues.set(data.key, data.values);
-        }
-      }
+    // Fast path: every range is loaded, so valueForCell answers
+    // synchronously with real values. Ranges may arrive out of order or
+    // non-contiguous (e.g. plugin-driven programmatic selection).
+    const keyValues = this.readLoadedKeys(ranges);
+    if (keyValues != null) {
       return new KeyedSelection({
         getModel: this.getModel,
-        selectedKeys: next,
-        selectedKeyValues: nextKeyValues,
+        selectedKeys: new Set(keyValues.keys()),
+        selectedKeyValues: keyValues,
         ...carry,
       });
     }
 
-    // Slow path: any row outside the viewport would resolve to a phantom
+    // Slow path: any row that has not loaded would resolve to a phantom
     // all-null key via undefined valueForCell reads. Defer to async key fetch;
     // IrisGrid's onSelectionChange handler picks up pendingRanges.
     return new KeyedSelection({
@@ -783,7 +843,38 @@ export class KeyedSelection implements Selection {
       mergedKeys.add(key);
       mergedKeyValues.set(key, values);
     });
+
+    // Rows tracked before they loaded only have a row hint. Give them a key so
+    // they keep following the selected rows when the table reorders. The
+    // fetch returns keys without rows, so a single pending row takes the one
+    // key fetched. Other rows take their loaded key only when it was fetched,
+    // since the table can tick between the fetch and the viewport data.
+    let singleRow: VisibleIndex | null = null;
+    let singleRowKey: string | null = null;
+    if (this.pendingRanges.length === 1 && keyValues.size === 1) {
+      const { startRow, endRow } = this.pendingRanges[0];
+      if (startRow != null && (endRow ?? startRow) === startRow) {
+        singleRow = startRow;
+        [singleRowKey] = keyValues.keys();
+      }
+    }
+    const resolveTrackingKey = (
+      key: string | null,
+      row: GridRangeIndex
+    ): string | null => {
+      if (key != null || row == null) return key;
+      if (row === singleRow) return singleRowKey;
+      const rowKey = this.getTrackingKey(row);
+      return rowKey != null && keyValues.has(rowKey) ? rowKey : null;
+    };
+
     return this.copyWith({
+      cursorKey: resolveTrackingKey(this.cursorKey, this.cursorRowHint),
+      selectionEndKey: resolveTrackingKey(
+        this.selectionEndKey,
+        this.selectionEndRowHint
+      ),
+      anchorKey: resolveTrackingKey(this.anchorKey, this.anchorRow),
       selectedKeys: mergedKeys,
       overlayRanges: EMPTY_ARRAY,
       invertedSelection: false,
@@ -814,7 +905,7 @@ export class KeyedSelection implements Selection {
   /** Returns a new selection with the given row's key toggled. */
   withToggledRow(row: VisibleIndex): KeyedSelection {
     const data = this.getRowKeyData(row);
-    if (data == null) return this;
+    if (data == null || !isLoaded(data)) return this;
     const { key, values } = data;
     const next = new Set(this.selectedKeys);
     const nextKeyValues = new Map(this.selectedKeyValues);

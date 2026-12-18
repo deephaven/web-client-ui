@@ -432,7 +432,235 @@ describe('selectionEnd', () => {
 
 // ─── resolve ─────────────────────────────────────────────────────────────────
 
+describe('unloaded rows with a null key in the viewport', () => {
+  const originalValueForCell = mockModel.valueForCell;
+
+  beforeEach(() => {
+    mockModel.viewport = { top: 0, bottom: 9 };
+    mockModel.valueForCell = ((_col: number, row: number) => {
+      if (row > 9) return undefined;
+      return row === 2 ? null : row;
+    }) as never;
+  });
+
+  afterEach(() => {
+    mockModel.viewport = { top: 0, bottom: ROW_COUNT - 1 };
+    mockModel.valueForCell = originalValueForCell;
+  });
+
+  it('keeps the cursor on the unloaded row', () => {
+    expect(empty().withCursor(50, 1).cursorRow).toBe(50);
+  });
+
+  it('keeps the selection end on the unloaded row', () => {
+    expect(empty().withSelectionEnd(50, 1).selectionEndRow).toBe(50);
+  });
+
+  it('keeps the gesture anchor on the unloaded row', () => {
+    expect(empty().withGestureAnchor(50).getGestureAnchor()).toEqual({
+      row: 50,
+      column: null,
+    });
+  });
+
+  it('still follows a loaded row with a null key', () => {
+    const selection = empty().withCursor(2, 1);
+    mockModel.valueForCell = ((_col: number, row: number) =>
+      row === 5 ? null : row) as never;
+    expect(selection.cursorRow).toBe(5);
+  });
+});
+
+describe('rows in the viewport that have not loaded', () => {
+  const originalValueForCell = mockModel.valueForCell;
+
+  beforeEach(() => {
+    mockModel.valueForCell = ((_col: number, row: number) =>
+      row < 50 ? row : undefined) as never;
+  });
+
+  afterEach(() => {
+    mockModel.valueForCell = originalValueForCell;
+  });
+
+  it.each([
+    ['one row', 60, 60],
+    ['several rows', 48, 60],
+  ])('waits for the keys of %s', (_, startRow, endRow) => {
+    const ranges = [new GridRange(null, startRow, null, endRow)];
+    const overlay = { getModel: getKeyedModel, overlayRanges: ranges };
+    const opts = { autoSelectRow: true, cursor: { row: endRow, column: 2 } };
+
+    const replaced = new KeyedSelection(overlay).commitGesture(empty(), opts);
+    expect(replaced.selectedKeys.size).toBe(0);
+    expect(replaced.pendingRanges).toEqual(ranges);
+    expect(replaced.cursorColumn).toBe(2);
+
+    const added = new KeyedSelection({
+      ...overlay,
+      selectedKeys: new Set([keyOf(5)]),
+      selectedKeyValues: new Map([keyValuesOf(5)]),
+    }).commitGesture(singleRow(5), opts);
+    expect([...added.selectedKeys]).toEqual([keyOf(5)]);
+    expect(added.pendingRanges).toEqual(ranges);
+    expect(added.cursorColumn).toBe(2);
+
+    const programmatic = empty().withCommittedRanges(ranges);
+    expect(programmatic.selectedKeys.size).toBe(0);
+    expect(programmatic.pendingRanges).toEqual(ranges);
+  });
+
+  it.each([
+    ['one row before its data loads', 60, false],
+    ['one row', 60, true],
+    ['several rows', 58, true],
+  ])('follows rows that move after resolving %s', (_, startRow, isLoaded) => {
+    const pending = empty()
+      .withCommittedRanges([new GridRange(null, startRow, null, 60)])
+      .withCursor(60, 1)
+      .withSelectionEnd(60, 1)
+      .withGestureAnchor(60);
+    if (isLoaded) mockModel.valueForCell = originalValueForCell;
+    const keyValues = [58, 59, 60].filter(row => row >= startRow);
+    const resolved = pending.resolve(new Map(keyValues.map(keyValuesOf)));
+
+    // A new row at the top moves every row down by one
+    mockModel.valueForCell = (_col: number, row: number) => row - 1;
+    expect(resolved.isRowSelected(61)).toBe(true);
+    expect(resolved.cursorRow).toBe(61);
+    expect(resolved.selectionEndRow).toBe(61);
+    expect(resolved.getGestureAnchor()).toEqual({ row: 61, column: null });
+  });
+});
+
+describe('rows that have not loaded beside a row with a null key', () => {
+  const originalValueForCell = mockModel.valueForCell;
+  const NULL_KEY = JSON.stringify([null]);
+
+  /** Row 2 has a null key and rows from 50 have not loaded. */
+  beforeEach(() => {
+    mockModel.valueForCell = ((_col: number, row: number) => {
+      if (row >= 50) return undefined;
+      return row === 2 ? null : row;
+    }) as never;
+  });
+
+  afterEach(() => {
+    mockModel.valueForCell = originalValueForCell;
+  });
+
+  function withNullKeySelected(invertedSelection = false): KeyedSelection {
+    return new KeyedSelection({
+      getModel: getKeyedModel,
+      selectedKeys: new Set([NULL_KEY]),
+      selectedKeyValues: new Map([[NULL_KEY, [null]]]),
+      invertedSelection,
+    });
+  }
+
+  function ctrlClick(selection: KeyedSelection, row: number): KeyedSelection {
+    return new KeyedSelection({
+      getModel: getKeyedModel,
+      selectedKeys: selection.selectedKeys,
+      selectedKeyValues: selection.selectedKeyValues,
+      invertedSelection: selection.invertedSelection,
+      overlayRanges: [new GridRange(null, row, null, row)],
+    }).commitGesture(selection, { autoSelectRow: true });
+  }
+
+  it('does not show them as selected with the null key', () => {
+    const selection = withNullKeySelected();
+    expect(selection.isRowSelected(2)).toBe(true);
+    expect(selection.isRowSelected(60)).toBe(false);
+  });
+
+  it('keeps them in select all when the null key is excluded', () => {
+    const selection = withNullKeySelected(true);
+    expect(selection.isRowSelected(2)).toBe(false);
+    expect(selection.isRowSelected(60)).toBe(true);
+  });
+
+  it('waits for the key when one is added with Ctrl+click', () => {
+    const result = ctrlClick(withNullKeySelected(), 60);
+    expect([...result.selectedKeys]).toEqual([NULL_KEY]);
+    expect(result.pendingRanges).toEqual([new GridRange(null, 60, null, 60)]);
+  });
+
+  it('does not exclude the null key when one is Ctrl+clicked in select all', () => {
+    const result = ctrlClick(withNullKeySelected(true), 60);
+    expect(result.invertedSelection).toBe(true);
+    expect([...result.selectedKeys]).toEqual([NULL_KEY]);
+  });
+
+  it('does not toggle the null key', () => {
+    expect(withNullKeySelected().withToggledRow(60).selectedKeys).toEqual(
+      new Set([NULL_KEY])
+    );
+  });
+
+  it('does not preview the null key while dragging over them', () => {
+    const dragging = new KeyedSelection({
+      getModel: getKeyedModel,
+      overlayRanges: [new GridRange(null, 48, null, 60)],
+    });
+    expect(dragging.isRowSelected(48)).toBe(true);
+    expect(dragging.isRowSelected(2)).toBe(false);
+  });
+
+  it('does not move the cursor from the null key to one of them', () => {
+    const selection = empty().withCursor(2, 1);
+    // The row with the null key moves out of the viewport
+    mockModel.valueForCell = ((_col: number, row: number) => {
+      if (row >= 50) return undefined;
+      return row === 2 ? 1000 : row;
+    }) as never;
+    expect(selection.cursorRow).toBe(2);
+  });
+});
+
 describe('resolve', () => {
+  const originalValueForCell = mockModel.valueForCell;
+
+  afterEach(() => {
+    mockModel.valueForCell = originalValueForCell;
+  });
+
+  it('follows a single pending row whose range has no end row', () => {
+    mockModel.valueForCell = ((_col: number, row: number) =>
+      row >= 50 ? undefined : row) as never;
+    const pending = new KeyedSelection({
+      getModel: getKeyedModel,
+      pendingRanges: [new GridRange(null, 60, null, null)],
+    }).withCursor(60, 1);
+    const resolved = pending.resolve(new Map([keyValuesOf(60)]));
+
+    // A new row at the top moves every row down by one
+    mockModel.valueForCell = (_col: number, row: number) => row - 1;
+    expect(resolved.cursorRow).toBe(61);
+  });
+
+  it('does not follow a row whose loaded key was not fetched', () => {
+    mockModel.valueForCell = ((_col: number, row: number) =>
+      row === 20 ? undefined : row) as never;
+    const pending = new KeyedSelection({
+      getModel: getKeyedModel,
+      pendingRanges: [new GridRange(null, 17, null, 20)],
+    }).withSelectionEnd(20, 1);
+
+    // The fetch saw row 20 after a tick gave it key 21, while the viewport
+    // still has key 20 there
+    mockModel.valueForCell = originalValueForCell;
+    const resolved = pending.resolve(
+      new Map([17, 18, 19, 21].map(keyValuesOf))
+    );
+    mockModel.valueForCell = ((_col: number, row: number) => {
+      if (row === 20) return 21;
+      if (row === 21) return 20;
+      return row;
+    }) as never;
+    expect(resolved.selectionEndRow).toBe(20);
+  });
+
   it('clears pendingRanges and commits the provided key values', () => {
     const pending = new KeyedSelection({
       getModel: getKeyedModel,
@@ -548,8 +776,18 @@ describe('getGestureAnchor', () => {
 // ─── commitGesture (multi-row → pending or fast path) ────────────────────
 
 describe('commitGesture', () => {
+  const originalValueForCell = mockModel.valueForCell;
+
+  /** Viewport of rows 0-2 with only those rows loaded. */
+  function loadOnlyViewport(): void {
+    mockModel.viewport = { top: 0, bottom: 2 };
+    mockModel.valueForCell = ((_col: number, row: number) =>
+      row <= 2 ? row : undefined) as never;
+  }
+
   afterEach(() => {
     mockModel.viewport = { top: 0, bottom: ROW_COUNT - 1 };
+    mockModel.valueForCell = originalValueForCell;
   });
 
   it('is identity when there is no overlay to commit', () => {
@@ -572,8 +810,8 @@ describe('commitGesture', () => {
     expect(result.selectedKeys.size).toBe(6);
   });
 
-  it('returns a pending selection when overlay extends beyond viewport', () => {
-    mockModel.viewport = { top: 0, bottom: 2 };
+  it('returns a pending selection when overlay extends past the loaded rows', () => {
+    loadOnlyViewport();
     const withOverlay = new KeyedSelection({
       getModel: getKeyedModel,
       overlayRanges: [new GridRange(null, 0, null, 5)],
@@ -584,6 +822,53 @@ describe('commitGesture', () => {
     expect(result.pendingRanges).toHaveLength(1);
     expect(result.pendingRanges[0].startRow).toBe(0);
     expect(result.pendingRanges[0].endRow).toBe(5);
+  });
+
+  it('returns a pending selection when a single row has not loaded', () => {
+    loadOnlyViewport();
+    const withOverlay = new KeyedSelection({
+      getModel: getKeyedModel,
+      overlayRanges: [new GridRange(null, 5, null, 5)],
+    });
+    const result = withOverlay.commitGesture(singleRow(1), {
+      autoSelectRow: false,
+    });
+    expect(result.selectedKeys.size).toBe(0);
+    expect(result.pendingRanges).toEqual([new GridRange(null, 5, null, 5)]);
+  });
+
+  it.each([
+    ['one row', 3, 3],
+    ['several rows', 1, 5],
+  ])(
+    'commits %s loaded past the viewport synchronously',
+    (_, startRow, endRow) => {
+      // Rows load a page either side of the viewport, and keyboard navigation
+      // commits before the viewport moves
+      mockModel.viewport = { top: 0, bottom: 2 };
+      const withOverlay = new KeyedSelection({
+        getModel: getKeyedModel,
+        overlayRanges: [new GridRange(null, startRow, null, endRow)],
+      });
+      const result = withOverlay.commitGesture(empty(), {
+        autoSelectRow: false,
+      });
+      expect(result.pendingRanges).toHaveLength(0);
+      expect(result.selectedKeys.size).toBe(endRow - startRow + 1);
+      expect(result.isRowSelected(endRow)).toBe(true);
+    }
+  );
+
+  it('returns a pending selection for loaded rows more than a page past the viewport', () => {
+    mockModel.viewport = { top: 0, bottom: 2 };
+    const withOverlay = new KeyedSelection({
+      getModel: getKeyedModel,
+      overlayRanges: [new GridRange(null, 0, null, 6)],
+    });
+    const result = withOverlay.commitGesture(empty(), {
+      autoSelectRow: false,
+    });
+    expect(result.pendingRanges).toEqual([new GridRange(null, 0, null, 6)]);
   });
 
   it('commits a single-row overlay synchronously', () => {
