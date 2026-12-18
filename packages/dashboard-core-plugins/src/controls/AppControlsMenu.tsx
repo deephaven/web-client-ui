@@ -140,7 +140,7 @@ function DragSourceMenuItem(props: DragSourceMenuItemProps): JSX.Element {
 
 export interface AppControlsMenuProps {
   handleControlSelect: (type: string, event: Event) => void;
-  handleToolSelect: (type: string) => void;
+  handleToolSelect: (type: (typeof ToolType)[keyof typeof ToolType]) => void;
   onClearFilter: () => void;
   /**
    * Actions to add to the menu. Use `order` to place them among the built-in
