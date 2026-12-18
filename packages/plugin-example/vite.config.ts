@@ -9,6 +9,7 @@ import cssInjectedByJsPlugin from 'vite-plugin-css-injected-by-js';
 // design system, ...).
 const external = [
   'react',
+  'react/jsx-runtime',
   'react-dom',
   'redux',
   'react-redux',

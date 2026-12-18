@@ -8,7 +8,7 @@ import ExampleWidgetView from './ExampleWidgetView';
  * This plugin is built as a modern ES module (`formats: ['es']`) and resolves
  * its host singletons (`react`, `@deephaven/*`, ...) through the import map the
  * host injects at runtime. Its view lazy-loads a heavier component (and that
- * component's SCSS) on demand via dynamic `import()`, demonstrating code
+ * component's CSS) on demand via dynamic `import()`, demonstrating code
  * splitting of remotely loaded plugins.
  */
 const ExamplePlugin: WidgetPlugin = {

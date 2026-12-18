@@ -9,8 +9,8 @@ remote-plugin loader in [@deephaven/app-utils](../app-utils). It demonstrates:
   of bundling its own.
 - **Lazy-loading** a heavier component on demand via dynamic `import()`, so it is
   split into a separate chunk that loads only when needed.
-- **Dynamically imported styling**: the lazy chunk imports a `.scss` file that is
-  compiled to CSS at build time and injected via JS when the chunk loads.
+- **Dynamically imported styling**: the lazy chunk imports a `.css` file that is
+  bundled with that chunk and injected via JS when the chunk loads.
 
 This package is dev-only (`"private": true`) and is not published or part of the
 monorepo's main build.
@@ -21,8 +21,8 @@ monorepo's main build.
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | [src/index.ts](src/index.ts)                               | Plugin entry; default-exports a `WidgetPlugin`.                                                       |
 | [src/ExampleWidgetView.tsx](src/ExampleWidgetView.tsx)     | Eagerly-loaded view; `React.lazy(() => import('./LazyExampleContent'))`.                              |
-| [src/LazyExampleContent.tsx](src/LazyExampleContent.tsx)   | Lazy chunk; imports `./LazyExampleContent.scss`.                                                      |
-| [src/LazyExampleContent.scss](src/LazyExampleContent.scss) | SCSS compiled + injected with the lazy chunk.                                                         |
+| [src/LazyExampleContent.tsx](src/LazyExampleContent.tsx)   | Lazy chunk; imports `./LazyExampleContent.css`.                                                       |
+| [src/LazyExampleContent.css](src/LazyExampleContent.css)   | CSS injected with the lazy chunk.                                                                     |
 | [vite.config.ts](vite.config.ts)                           | ESM lib build; externals; `cssCodeSplit` + `vite-plugin-css-injected-by-js` (`relativeCSSInjection`). |
 | [serve.js](serve.js)                                       | Tiny static server that serves `dist/` and a generated `manifest.json` with CORS.                     |
 

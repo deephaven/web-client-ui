@@ -1,0 +1,14 @@
+/* Imported by the lazy-loaded chunk and injected via JS when that chunk loads,
+   so these styles ship with the chunk rather than the plugin entry. */
+.dh-example-plugin-card {
+  margin-top: var(--dh-spacer-3);
+  padding: var(--dh-spacer-3);
+  border: 1px solid var(--dh-color-accent);
+  border-radius: var(--dh-border-radius);
+  background: var(--dh-color-highlight-selected);
+
+  .dh-example-plugin-card__title {
+    margin-top: 0;
+    color: var(--dh-color-accent);
+  }
+}

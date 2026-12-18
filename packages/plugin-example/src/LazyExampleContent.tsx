@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import './LazyExampleContent.scss';
+import './LazyExampleContent.css';
 
 interface LazyExampleContentProps {
   fetch: () => Promise<unknown>;
@@ -7,7 +7,7 @@ interface LazyExampleContentProps {
 
 /**
  * Heavier content for the example plugin, loaded lazily via dynamic import.
- * Importing the SCSS here ensures the compiled CSS travels with this chunk and
+ * Importing the CSS here ensures it travels with this chunk and
  * is injected only once the chunk is loaded.
  */
 function LazyExampleContent({

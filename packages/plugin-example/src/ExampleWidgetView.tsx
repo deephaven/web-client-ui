@@ -5,7 +5,7 @@ import Log from '@deephaven/log';
 
 const log = Log.module('@deephaven/plugin-example.ExampleWidgetView');
 
-// Lazy-load the heavier view (and its SCSS) on demand. Vite emits this as a
+// Lazy-load the heavier view (and its CSS) on demand. Vite emits this as a
 // separate chunk that is only fetched when the user reveals it, demonstrating
 // code splitting of a remotely-loaded ES module plugin. The chunk's compiled
 // CSS is injected via JS (vite-plugin-css-injected-by-js) when the chunk loads.
