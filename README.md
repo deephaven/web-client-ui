@@ -63,16 +63,16 @@ VITE_JS_PLUGINS_DEV_PORT=4100
 ### Plugin module formats (ES module and CommonJS)
 
 Remotely-loaded plugins may be authored as either modern **ES modules** or
-legacy **CommonJS** bundles. The host auto-detects the format of each plugin
-entry at load time (using [es-module-lexer](https://github.com/guybedford/es-module-lexer)),
-so no manifest changes are required and both formats are supported
-indefinitely.
+legacy **CommonJS** bundles. The host fetches each plugin entry once and compiles
+it as CommonJS; source with ES module syntax (`import`/`export`) is not valid
+CommonJS, so it is loaded as an ES module instead. No manifest changes are
+required and both formats are supported indefinitely.
 
 ES module plugins can **code-split / lazy-load** parts of their UI via dynamic
 `import()`, so only the code needed for a given view is fetched. They resolve
 the same host singletons (`react`, `redux`, `@deephaven/*`, ...) provided by
-[remote-component.config.ts](packages/app-utils/src/plugins/remote-component.config.ts)
-through an import map the host registers at runtime with
+[remote-component.config.ts](packages/app-utils/src/plugins/remote-component.config.ts),
+plus any previously loaded plugin by its `loader.package` name, through an import map the host registers at runtime with
 [es-module-shims](https://github.com/guybedford/es-module-shims). The host runs
 es-module-shims in **shim mode**, so every plugin module is loaded through
 `importShim()` on all browsers (including Chromium and Safari), and the host's

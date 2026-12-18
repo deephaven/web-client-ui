@@ -146,9 +146,10 @@ and produce additional on-demand chunks.
 ## Notes and limitations
 
 - CJS plugins remain fully supported; migrate incrementally.
-- Cross-plugin imports by package name work ESM→ESM. An ESM plugin importing a
-  CJS plugin (or vice versa) by package name is not supported — migrate
-  interdependent plugins together if they import each other.
+- Cross-plugin imports by package name work in either direction between ESM
+  and CJS plugins. Each loaded plugin's exports are exposed to later plugins
+  under its `loader.package` name; list the plugin in the importer's
+  `loader.dependencies` so it loads first.
 - The import map is registered at runtime with `es-module-shims` running in
   **shim mode**, so plugin modules are loaded through `importShim()` on every
   browser rather than passing through to the native loader. Shim mode only

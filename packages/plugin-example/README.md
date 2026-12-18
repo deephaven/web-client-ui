@@ -17,14 +17,14 @@ monorepo's main build.
 
 ## How it works
 
-| File                                                       | Purpose                                                                                               |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [src/index.ts](src/index.ts)                               | Plugin entry; default-exports a `WidgetPlugin`.                                                       |
-| [src/ExampleWidgetView.tsx](src/ExampleWidgetView.tsx)     | Eagerly-loaded view; `React.lazy(() => import('./LazyExampleContent'))`.                              |
-| [src/LazyExampleContent.tsx](src/LazyExampleContent.tsx)   | Lazy chunk; imports `./LazyExampleContent.css`.                                                       |
-| [src/LazyExampleContent.css](src/LazyExampleContent.css)   | CSS injected with the lazy chunk.                                                                     |
-| [vite.config.ts](vite.config.ts)                           | ESM lib build; externals; `cssCodeSplit` + `vite-plugin-css-injected-by-js` (`relativeCSSInjection`). |
-| [serve.js](serve.js)                                       | Tiny static server that serves `dist/` and a generated `manifest.json` with CORS.                     |
+| File                                                     | Purpose                                                                                               |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [src/index.ts](src/index.ts)                             | Plugin entry; default-exports a `WidgetPlugin`.                                                       |
+| [src/ExampleWidgetView.tsx](src/ExampleWidgetView.tsx)   | Eagerly-loaded view; `React.lazy(() => import('./LazyExampleContent'))`.                              |
+| [src/LazyExampleContent.tsx](src/LazyExampleContent.tsx) | Lazy chunk; imports `./LazyExampleContent.css`.                                                       |
+| [src/LazyExampleContent.css](src/LazyExampleContent.css) | CSS injected with the lazy chunk.                                                                     |
+| [vite.config.ts](vite.config.ts)                         | ESM lib build; externals; `cssCodeSplit` + `vite-plugin-css-injected-by-js` (`relativeCSSInjection`). |
+| [serve.js](serve.js)                                     | Tiny static server that serves `dist/` and a generated `manifest.json` with CORS.                     |
 
 The plugin's host singletons are declared `external` in
 [vite.config.ts](vite.config.ts) so they are emitted as bare `import` statements
@@ -56,8 +56,8 @@ resolves those bare specifiers via the import map built from
    ```
 
 3. Start the host app (`npm start`). The host proxies `/js-plugins` to the
-   plugin server, auto-detects the entry as an ES module, injects the import
-   map, and loads it via `es-module-shims`.
+   plugin server, detects the entry as an ES module, registers the import map
+   of shared modules, and loads it via `es-module-shims`.
 
 To exercise the widget, open an object of type `Example` from a Deephaven
 console (or adjust `supportedTypes` in [src/index.ts](src/index.ts) to match an

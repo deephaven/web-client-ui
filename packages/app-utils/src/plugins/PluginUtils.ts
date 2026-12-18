@@ -16,15 +16,9 @@ import {
   type PluginManifestPluginInfo,
   getPluginModuleValue,
 } from '@deephaven/plugin';
-import loadCommonJsModule from './loadCommonJsModule';
-import { esmResolve, resolve } from './remote-component.config';
-import {
-  addImportMap,
-  buildHostImportMap,
-  buildPluginImportMap,
-  isEsModuleSource,
-  loadEsModulePlugin,
-} from './esmPluginLoader';
+import compileCommonJsModule from './compileCommonJsModule';
+import { esmResolveOverrides, resolve } from './remote-component.config';
+import { loadEsModulePlugin } from './esmPluginLoader';
 
 const log = Log.module('@deephaven/app-utils.PluginUtils');
 
@@ -50,10 +44,10 @@ export { getAuthHandlers };
 
 /**
  * Imports a plugin module from the provided URL. The entry is fetched once and
- * its format detected from the source: ES module plugins are handed to
- * es-module-shims (so they can lazy-load chunks and resolve host singletons
- * through the import map), while legacy CommonJS plugins are evaluated with a
- * `require` backed by the host resolve map.
+ * compiled as CommonJS, with a `require` backed by the host resolve map. Source
+ * that is not valid CommonJS is an ES module plugin and is handed to
+ * es-module-shims, so it can lazy-load chunks and import host singletons and
+ * previously loaded plugins by bare specifier.
  * @param pluginUrl The URL of the plugin to load
  * @returns The loaded module
  */
@@ -65,12 +59,17 @@ export async function loadModulePlugin(
     throw new Error(`${res.status} ${res.statusText} (${pluginUrl})`);
   }
   const source = await res.text();
-  if (await isEsModuleSource(source)) {
-    return (await loadEsModulePlugin(pluginUrl, source)) as
-      | LegacyPlugin
-      | { default: Plugin };
+  const evaluateCommonJs = compileCommonJsModule(source);
+  if (evaluateCommonJs != null) {
+    return evaluateCommonJs() as LegacyPlugin | { default: Plugin };
   }
-  return loadCommonJsModule(source);
+  log.debug('Loading plugin as an ES module', pluginUrl);
+  // Read `resolve` at load time so plugins registered by earlier dependency
+  // levels are importable.
+  return (await loadEsModulePlugin(pluginUrl, source, {
+    ...resolve,
+    ...esmResolveOverrides,
+  })) as LegacyPlugin | { default: Plugin };
 }
 
 /**
@@ -111,12 +110,6 @@ export async function loadModulePlugins(
     }
 
     log.debug('Plugin manifest loaded:', manifest);
-
-    // Register import maps before loading any plugin so ESM plugins can
-    // resolve host singletons (react, @deephaven/*, ...) and cross-plugin
-    // package imports. Harmless for CommonJS plugins, which never use them.
-    addImportMap(buildHostImportMap(esmResolve));
-    addImportMap(buildPluginImportMap(manifest.plugins, modulePluginsUrl));
 
     const levels = groupByDependencyLevel(manifest.plugins);
 

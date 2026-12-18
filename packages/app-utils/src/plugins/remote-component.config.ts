@@ -53,11 +53,10 @@ export const resolve: Record<string, unknown> = {
 };
 
 /**
- * Host modules for ES module plugins, as full module namespaces so both default
- * and named imports resolve. `resolve` keeps the CommonJS `require` contract,
- * where some entries are the default export only (e.g. `@deephaven/log`).
+ * Entries that differ for ES module plugins, which get full module namespaces
+ * so both default and named imports resolve. `resolve` keeps the CommonJS
+ * `require` contract, where some entries are the default export only.
  */
-export const esmResolve: Record<string, unknown> = {
-  ...resolve,
+export const esmResolveOverrides: Record<string, unknown> = {
   '@deephaven/log': DeephavenLogModule,
 };

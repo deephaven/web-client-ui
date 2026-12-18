@@ -3,7 +3,7 @@
 // Serves the built `dist/` directory under `/@deephaven/plugin-example/...`
 // and generates a `manifest.json` describing the plugin, mirroring how a real
 // plugin server (e.g. deephaven-plugins) exposes plugins. CORS is enabled so
-// the host dev server can fetch the plugin entry for ESM/CJS detection.
+// the host dev server can fetch the plugin entry.
 //
 // Point the host at this server by setting in
 // packages/code-studio/.env.development.local:
@@ -20,8 +20,9 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.join(dirname, 'dist');
 const port = Number.parseInt(process.env.PORT ?? '4100', 10);
 
-const PLUGIN_NAME = '@deephaven/plugin-example';
-const PLUGIN_VERSION = '1.22.0';
+const { name: PLUGIN_NAME, version: PLUGIN_VERSION } = JSON.parse(
+  fs.readFileSync(path.join(dirname, 'package.json'), 'utf8')
+);
 
 const CONTENT_TYPES = {
   '.js': 'text/javascript',

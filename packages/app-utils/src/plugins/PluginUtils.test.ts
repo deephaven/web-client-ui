@@ -5,40 +5,27 @@ import {
   PluginType,
 } from '@deephaven/plugin';
 import { loadModulePlugins } from './PluginUtils';
-import { resolve } from './remote-component.config';
+import { esmResolveOverrides, resolve } from './remote-component.config';
+import compileCommonJsModuleImport from './compileCommonJsModule';
+import { loadEsModulePlugin as loadEsModulePluginImport } from './esmPluginLoader';
 
-jest.mock('./loadCommonJsModule', () => {
-  const mockLoadCommonJsModule = jest.fn();
-  return {
-    __esModule: true,
-    default: mockLoadCommonJsModule,
-    loadCommonJsModule: mockLoadCommonJsModule,
-  };
-});
+// Evaluates a compiled CommonJS plugin; tests queue its return value (or throw)
+// to stand in for the plugin's exports.
+const mockEvaluateCommonJs = jest.fn();
+jest.mock('./compileCommonJsModule', () => ({
+  __esModule: true,
+  default: jest.fn(() => mockEvaluateCommonJs),
+}));
 
 // ESM plugin loading touches es-module-shims / blob URLs which aren't available
-// in jsdom. Mock it so loadModulePlugins exercises the CommonJS path by default;
-// individual tests can override isEsModuleSource to exercise the ESM path.
+// in jsdom.
 jest.mock('./esmPluginLoader', () => ({
   __esModule: true,
-  addImportMap: jest.fn(),
-  buildHostImportMap: jest.fn(() => ({ imports: {} })),
-  buildPluginImportMap: jest.fn(() => ({ imports: {} })),
-  isEsModuleSource: jest.fn().mockResolvedValue(false),
   loadEsModulePlugin: jest.fn(),
 }));
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
-const { default: loadCommonJsModule } = require('./loadCommonJsModule') as {
-  default: jest.Mock;
-};
-
-const { isEsModuleSource, loadEsModulePlugin } =
-  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
-  require('./esmPluginLoader') as {
-    isEsModuleSource: jest.Mock;
-    loadEsModulePlugin: jest.Mock;
-  };
+const compileCommonJsModule = jest.mocked(compileCommonJsModuleImport);
+const loadEsModulePlugin = jest.mocked(loadEsModulePluginImport);
 
 describe('loadModulePlugins', () => {
   const BASE_URL = 'http://localhost:4100/plugins';
@@ -86,7 +73,7 @@ describe('loadModulePlugins', () => {
       { name: 'test-plugin-b', main: 'index.js', version: '2.0.0' },
     ]);
 
-    loadCommonJsModule
+    mockEvaluateCommonJs
       .mockReturnValueOnce(pluginA)
       .mockReturnValueOnce(pluginB);
 
@@ -116,7 +103,7 @@ describe('loadModulePlugins', () => {
       },
     ]);
 
-    loadCommonJsModule.mockReturnValueOnce(moduleExports);
+    mockEvaluateCommonJs.mockReturnValueOnce(moduleExports);
 
     await loadModulePlugins(BASE_URL);
 
@@ -132,7 +119,7 @@ describe('loadModulePlugins', () => {
       { name: 'test-plugin-a', main: 'index.js', version: '1.0.0' },
     ]);
 
-    loadCommonJsModule.mockReturnValueOnce(moduleExports);
+    mockEvaluateCommonJs.mockReturnValueOnce(moduleExports);
 
     await loadModulePlugins(BASE_URL);
 
@@ -167,7 +154,7 @@ describe('loadModulePlugins', () => {
 
     // Plugin B depends on A, so it loads in the next level.
     // When plugin B loads, verify plugin A is already in the resolve map.
-    loadCommonJsModule
+    mockEvaluateCommonJs
       .mockReturnValueOnce(moduleA)
       .mockImplementationOnce(() => {
         // At this point, plugin A should already be registered
@@ -189,7 +176,7 @@ describe('loadModulePlugins', () => {
       { name: 'test-plugin-b', main: 'index.js', version: '1.0.0' },
     ]);
 
-    loadCommonJsModule
+    mockEvaluateCommonJs
       .mockImplementationOnce(() => {
         throw new Error('Evaluation error');
       })
@@ -215,7 +202,7 @@ describe('loadModulePlugins', () => {
       },
     ]);
 
-    loadCommonJsModule.mockImplementationOnce(() => {
+    mockEvaluateCommonJs.mockImplementationOnce(() => {
       throw new Error('Load failed');
     });
 
@@ -241,7 +228,7 @@ describe('loadModulePlugins', () => {
     const pluginMap = await loadModulePlugins(BASE_URL);
 
     expect(pluginMap.size).toBe(0);
-    expect(loadCommonJsModule).not.toHaveBeenCalled();
+    expect(compileCommonJsModule).not.toHaveBeenCalled();
     expect(loadEsModulePlugin).not.toHaveBeenCalled();
   });
 
@@ -281,7 +268,7 @@ describe('loadModulePlugins', () => {
       { name: 'test-plugin-multi', main: 'index.js', version: '1.0.0' },
     ]);
 
-    loadCommonJsModule.mockReturnValueOnce(multiPlugin);
+    mockEvaluateCommonJs.mockReturnValueOnce(multiPlugin);
 
     const pluginMap = await loadModulePlugins(BASE_URL);
 
@@ -301,7 +288,7 @@ describe('loadModulePlugins', () => {
       { name: 'test-plugin-a', main: 'bundle.js', version: '1.0.0' },
     ]);
 
-    loadCommonJsModule.mockReturnValueOnce(pluginA);
+    mockEvaluateCommonJs.mockReturnValueOnce(pluginA);
 
     await loadModulePlugins(BASE_URL);
 
@@ -310,7 +297,7 @@ describe('loadModulePlugins', () => {
       ([url]) => url === pluginUrl
     );
     expect(pluginFetches.length).toBe(1);
-    expect(loadCommonJsModule).toHaveBeenCalledWith(PLUGIN_SOURCE);
+    expect(compileCommonJsModule).toHaveBeenCalledWith(PLUGIN_SOURCE);
   });
 
   it('loads ES module plugins with the already-fetched source', async () => {
@@ -320,7 +307,8 @@ describe('loadModulePlugins', () => {
       { name: 'test-plugin-a', main: 'index.js', version: '1.0.0' },
     ]);
 
-    isEsModuleSource.mockResolvedValueOnce(true);
+    // Not valid CommonJS, so it is loaded as an ES module
+    compileCommonJsModule.mockReturnValueOnce(null);
     loadEsModulePlugin.mockResolvedValueOnce({ default: pluginA });
 
     const pluginMap = await loadModulePlugins(BASE_URL);
@@ -330,12 +318,56 @@ describe('loadModulePlugins', () => {
       ([url]) => url === pluginUrl
     );
     expect(pluginFetches.length).toBe(1);
-    expect(loadEsModulePlugin).toHaveBeenCalledWith(pluginUrl, PLUGIN_SOURCE);
-    expect(loadCommonJsModule).not.toHaveBeenCalled();
+    expect(loadEsModulePlugin).toHaveBeenCalledWith(
+      pluginUrl,
+      PLUGIN_SOURCE,
+      expect.objectContaining({
+        react: resolve.react,
+        '@deephaven/log': esmResolveOverrides['@deephaven/log'],
+      })
+    );
+    expect(mockEvaluateCommonJs).not.toHaveBeenCalled();
     expect(pluginMap.get('test-plugin-a')).toEqual({
       ...pluginA,
       version: '1.0.0',
     });
+  });
+
+  it('lets ES module plugins import previously loaded CommonJS plugins', async () => {
+    const moduleA = { default: makePlugin('test-plugin-a') };
+    const pluginB = makePlugin('test-plugin-b');
+
+    mockManifest([
+      {
+        name: 'test-plugin-a',
+        main: 'index.js',
+        version: '1.0.0',
+        loader: { package: '@deephaven/js-plugin-test-plugin-a' },
+      },
+      {
+        name: 'test-plugin-b',
+        main: 'index.js',
+        version: '1.0.0',
+        loader: { dependencies: ['@deephaven/js-plugin-test-plugin-a'] },
+      },
+    ]);
+
+    mockEvaluateCommonJs.mockReturnValueOnce(moduleA);
+    compileCommonJsModule
+      .mockReturnValueOnce(mockEvaluateCommonJs)
+      .mockReturnValueOnce(null);
+    loadEsModulePlugin.mockResolvedValueOnce({ default: pluginB });
+
+    const pluginMap = await loadModulePlugins(BASE_URL);
+
+    expect(loadEsModulePlugin).toHaveBeenCalledWith(
+      `${BASE_URL}/test-plugin-b/index.js`,
+      PLUGIN_SOURCE,
+      expect.objectContaining({
+        '@deephaven/js-plugin-test-plugin-a': moduleA,
+      })
+    );
+    expect(pluginMap.has('test-plugin-b')).toBe(true);
   });
 
   it('uses manifest package field as resolve key when provided', async () => {
@@ -351,7 +383,7 @@ describe('loadModulePlugins', () => {
       },
     ]);
 
-    loadCommonJsModule.mockReturnValueOnce(moduleExports);
+    mockEvaluateCommonJs.mockReturnValueOnce(moduleExports);
 
     await loadModulePlugins(BASE_URL);
 

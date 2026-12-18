@@ -65,26 +65,24 @@ reliable across all supported browsers.
 
 - Add `es-module-shims` dependency, initialized with `shimMode: true`.
 - New `esmPluginLoader.ts`:
-  - `buildHostImportMap(resolve)` — for each `resolve` entry, create a blob ESM
-    module that re-exports the live host instance (`default` plus named keys
-    enumerated via `Object.keys`), returning
-    `{ imports: { react: blobUrl, '@deephaven/components': blobUrl, ... } }`.
-  - `buildPluginImportMap(manifest, baseUrl)` — map each plugin's
-    `loader.package` to its served entry URL so cross-plugin imports resolve up
-    front.
-  - `addImportMap(map)` — register the map with `importShim.addImportMap()`
-    before importing the first plugin module.
-  - `loadEsModulePlugin(url)` — `importShim(url)`.
-- Leave `loadRemoteModule.ts` (CJS path) untouched.
+  - `registerSharedModules(modules)` — for each entry not yet exposed, create a
+    blob ESM module that re-exports the live instance (`default` plus named
+    keys enumerated via `Object.keys`) and add it with
+    `importShim.addImportMap()`.
+  - `loadEsModulePlugin(url, source, sharedModules)` — load es-module-shims on
+    first use, register the shared modules (host singletons plus plugins loaded
+    so far), then `importShim(url)`.
+- Replace `loadRemoteModule.ts` with `compileCommonJsModule.ts`, which compiles
+  already-fetched CJS source.
 
 ### Phase 2 — Loader integration (`PluginUtils.ts`)
 
-- `loadModulePlugin`: fetch the entry source once and detect ESM vs CJS using
-  `es-module-lexer` (presence of `import`/`export` statements ⇒ ESM). Route ESM
-  to `loadEsModulePlugin`, CJS to the existing `loadRemoteModule`.
-- `loadModulePlugins`: build the host import map (once) and the plugin-package
-  map, then inject both before the existing level-by-level load loop.
-- `processLoadedModule` is unchanged — it operates on the resolved exports.
+- `loadModulePlugin`: fetch the entry source once and compile it as CJS with
+  `new Function`. ES module syntax is a SyntaxError there, so a failed compile
+  routes the source to `loadEsModulePlugin` with `resolve` (which by then also
+  holds plugins from earlier dependency levels).
+- `processLoadedModule` is unchanged — it registers each plugin's exports in
+  `resolve`, which both the CJS `require` and the ESM import map read from.
 
 ### Phase 3 — Example plugin + dev server (`packages/plugin-example`, dev-only)
 
@@ -103,8 +101,8 @@ reliable across all supported browsers.
 
 - Unit tests in
   [`PluginUtils.test.ts`](../packages/app-utils/src/plugins/PluginUtils.test.ts)
-  for ESM detection / loading (mock dynamic import + `es-module-lexer`) and tests
-  for the host import-map builder.
+  for format routing and cross-plugin loading, plus tests for CJS compilation /
+  ESM detection and the shared-module import map.
 - Optional e2e: load the example plugin, assert the lazy JS chunk and its CSS are
   fetched on demand and the widget renders styled.
 - README: authoring ESM plugins (`formats: ['es']`, css-injected-by-js, lazy
@@ -152,18 +150,21 @@ holds):
   the feature self-contained with no per-app HTML changes. `esmsInitOptions`
   (`shimMode: true` plus a `source` hook that serves already-fetched plugin
   entries) is set immediately before the dynamic import.
-- **Module format detection** fetches the entry once and uses `es-module-lexer`
-  (`parse` → an ES module if it has any `export` or a static `import`). A
-  failed fetch throws; there is no CommonJS fallback. Both paths consume the
-  already-fetched source: the ESM path hands it to es-module-shims via the
-  `source` hook, and the CommonJS path evaluates it directly, so the entry is
-  never fetched twice.
-- **Host singletons are exposed via blob ES modules.** `buildHostImportMap`
+- **Module format detection** fetches the entry once and compiles it as a
+  CommonJS function body. `import`/`export` statements, `import.meta` and
+  top-level `await` are SyntaxErrors there, so the browser's own parser tells
+  us the source is an ES module, with no extra parser dependency; CJS plugins
+  reuse the compiled function, so they are parsed only once. An EvalError
+  (CSP without `unsafe-eval`) also routes to the ESM path, since CJS cannot run
+  then. The ESM path hands the source to es-module-shims via the `source` hook,
+  so the entry is never fetched twice.
+- **Shared modules are exposed via blob ES modules.** `registerSharedModules`
   registers each `resolve` entry in a global registry
   (`window.__DH_SHARED_PLUGIN_MODULES__`) and creates a blob-URL ES module that
-  re-exports the live instance (default + valid named export keys). The host
-  map is memoized and registered specifiers are tracked so the first mapping
-  for a specifier wins and entries are never re-registered.
+  re-exports the live instance (default + valid named export keys). This runs
+  lazily before each ESM plugin import, so nothing is built when no ESM plugin
+  is installed, and plugins loaded by earlier dependency levels (CJS or ESM)
+  become importable by package name. The first mapping for a specifier wins.
 - **Example plugin CSS injection** uses `vite-plugin-css-injected-by-js` with
   `relativeCSSInjection: true` so each lazy chunk's CSS is injected when that
   chunk loads (verified: the SCSS-derived CSS ships in the lazy chunk, not the
