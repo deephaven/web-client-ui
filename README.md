@@ -60,6 +60,63 @@ e.g. To point to the default dev port:
 VITE_JS_PLUGINS_DEV_PORT=4100
 ```
 
+### Plugin module formats (ES module and CommonJS)
+
+Remotely-loaded plugins may be authored as either modern **ES modules** or
+legacy **CommonJS** bundles. The host fetches each plugin entry once and compiles
+it as CommonJS; source with ES module syntax (`import`/`export`) is not valid
+CommonJS, so it is loaded as an ES module instead. No manifest changes are
+required and both formats are supported indefinitely.
+
+ES module plugins can **code-split / lazy-load** parts of their UI via dynamic
+`import()`, so only the code needed for a given view is fetched. They resolve
+the same host singletons (`react`, `redux`, `@deephaven/*`, ...) provided by
+[remote-component.config.ts](packages/app-utils/src/plugins/remote-component.config.ts),
+plus any previously loaded plugin by its `loader.package` name, through an
+import map the host registers at runtime with
+[es-module-shims](https://github.com/guybedford/es-module-shims). The host runs
+es-module-shims in **shim mode**, so every plugin module is loaded through
+`importShim()` on all browsers (including Chromium and Safari), and the host's
+own module scripts are never processed by the shim.
+
+If a deployment sets a Content Security Policy, its `script-src` must allow:
+
+- `'unsafe-eval'` for CommonJS plugins, which are evaluated with `new Function`.
+- `blob:` for ES module plugins. es-module-shims runs each plugin module from a
+  `blob:` URL after rewriting its imports, and the host's shared modules are
+  exposed to plugins as `blob:` re-export modules.
+
+When eval is blocked, every plugin is loaded as an ES module, so a deployment
+whose plugins are all ES modules can drop `'unsafe-eval'`. If the policy also
+requires Trusted Types, add `es-module-shims` to its `trusted-types` directive
+(see the
+[es-module-shims CSP docs](https://github.com/guybedford/es-module-shims#csp-support)).
+
+To author an ES module plugin:
+
+- Build with Vite lib mode `formats: ['es']` and `build.cssCodeSplit: true`.
+- Mark host singletons as `external` so they are emitted as bare `import`
+  statements rather than bundled (one React, one redux store, one design
+  system, ...).
+- Use `vite-plugin-css-injected-by-js` with `relativeCSSInjection: true` so a
+  lazy chunk's compiled CSS/SCSS is injected when the chunk loads.
+- Lazy-load heavier views with `React.lazy(() => import('./View'))` (and import
+  any `.scss`/`.css` inside the lazy module so its styles travel with the
+  chunk).
+
+See [@deephaven/plugin-example](packages/plugin-example) for a complete,
+runnable example plus a tiny dev server. To try it locally:
+
+```
+npm run plugin-example   # builds + serves on :4100
+# then set VITE_JS_PLUGINS_DEV_PORT=4100 in packages/code-studio/.env.development.local
+npm start
+```
+
+Migrating existing `deephaven-plugins` from CommonJS to ES modules is optional
+and can be done incrementally — see
+[the migration guide](packages/app-utils/docs/migrating-plugins-to-esm.md).
+
 ## Local Vite Config
 
 If you'd like to override the vite config for local dev, you can define a `packages/code-studio/vite.config.local.ts` file that extends from `vite.config.ts`. This file is excluded via `.gitignore` which makes it easy to keep local overrides in tact.
