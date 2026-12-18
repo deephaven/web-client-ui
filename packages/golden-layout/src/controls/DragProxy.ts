@@ -1,5 +1,6 @@
 import $ from 'jquery';
 import type { AbstractContentItem, ItemArea, Stack } from '../items';
+import { isStack } from '../items';
 import type LayoutManager from '../LayoutManager';
 import type { DragListener } from '../utils';
 import { stripTags, EventEmitter } from '../utils';
@@ -329,17 +330,42 @@ export default class DragProxy extends EventEmitter {
       return;
     }
 
-    if (area.contentItem === this._originalParent) {
-      this._originalParent._$adjustDropIndexForRemovedChild(
-        parent.contentItems.indexOf(this._contentItem)
-      );
-    }
+    const destination = area.contentItem;
+    const destinationChildCount = destination.contentItems.length;
+    const destinationChildIndex = destination.contentItems.findIndex(child =>
+      this._isWithin(this._contentItem, child)
+    );
 
-    // Detach first, as removing the last item of a stack destroys the stack, and jQuery's remove()
-    // on the stack would also clear the item element's data and event handlers
-    this._contentItem.element.detach();
-    parent.removeChild(this._contentItem, true);
+    // Removing the item also removes the containers it leaves empty, and the destination can be one of them.
+    // Keep it, so the item can still be dropped into it.
+    const { isClosable } = destination.config;
+    destination.config.isClosable = false;
+    try {
+      // Detach first, as removing the last item of a stack destroys the stack, and jQuery's remove()
+      // on the stack would also clear the item element's data and event handlers
+      this._contentItem.element.detach();
+      parent.removeChild(this._contentItem, true);
+    } finally {
+      destination.config.isClosable = isClosable;
+    }
     this._contentItem._$setParent(null);
+
+    if (
+      isStack(destination) &&
+      destinationChildIndex >= 0 &&
+      destination.contentItems.length < destinationChildCount
+    ) {
+      destination._$adjustDropIndexForRemovedChild(destinationChildIndex);
+    }
+  }
+
+  _isWithin(item: AbstractContentItem, ancestor: AbstractContentItem) {
+    for (let i: AbstractContentItem | null = item; i != null; i = i.parent) {
+      if (i === ancestor) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

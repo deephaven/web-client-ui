@@ -258,9 +258,9 @@ describe('drags existing items', () => {
     return JSON.stringify(layout?.toConfig().content);
   }
 
-  /** Picks up the tab of the first item in the first stack and moves it to the given position */
-  function startTabDrag(x: number, y: number) {
-    const tab = verifyPath('stack', layout!).header.tabs[0].element;
+  /** Picks up the tab of the first item in the stack at the given path and moves it to the given position */
+  function startTabDrag(x: number, y: number, stackPath = 'stack') {
+    const tab = verifyPath(stackPath, layout!).header.tabs[0].element;
 
     const mousedown = $.Event('mousedown') as JQuery.TriggeredEvent;
     mousedown.pageX = 10;
@@ -425,6 +425,36 @@ describe('drags existing items', () => {
 
     expect(getConfigContent()).toBe(initialContent);
     expect(verifyPath('stack.0.column.0.stack.0', layout).config.id).toBe('a');
+  });
+
+  it('drops an item into an ancestor stack that removing it would empty', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            {
+              type: 'column',
+              title: 'column',
+              content: [{ type: 'stack', content: [createComponent('a')] }],
+            },
+          ],
+        },
+      ],
+    });
+    const outerStack = verifyPath('stack', layout);
+    // Make the outer stack's header the smallest area under the pointer, so it is the drop target
+    const outerHeader = outerStack.header.element[0] as HTMLElement;
+    outerHeader.style.width = '40px';
+    outerHeader.style.height = '20px';
+
+    startTabDrag(30, 15, 'stack.0.column.0.stack');
+    $(document).trigger('mouseup');
+
+    expect(verifyPath('stack', layout)).toBe(outerStack);
+    expect(outerStack.contentItems.length).toBe(1);
+    expect(outerStack.contentItems[0].config.id).toBe('a');
+    expect(outerStack.element.find('.a').length).toBe(1);
   });
 
   it('cancels a drag from a drag source and can drag from it again', async () => {
