@@ -1663,25 +1663,19 @@ class Grid extends PureComponent<GridProps, GridState> {
       this.setState({ top, isStuckToBottom: false });
       return;
     }
+    const { theme } = this.props;
     this.setState(state => {
-      const { cursorColumn } = state.selection;
+      let { cursorColumn } = state.selection;
+      let range = new GridRange(null, focusedRow, null, focusedRow);
       if (selectionMode === 'single') {
         // Select what clicking the cell would, which depends on the theme
-        return {
-          top,
-          isStuckToBottom: false,
-          ...this.applyGestureAt(
-            state.selection,
-            { column: cursorColumn ?? 0, row: focusedRow },
-            'replace',
-            { allowDeselect: false }
-          ),
-        };
+        cursorColumn = cursorColumn ?? 0;
+        const column = theme.autoSelectRow === true ? null : cursorColumn;
+        const row = theme.autoSelectColumn === true ? null : focusedRow;
+        range = GridRange.makeNormalized(column, row, column, row);
       }
       const newSel = state.selection
-        .withCommittedRanges([
-          new GridRange(null, focusedRow, null, focusedRow),
-        ])
+        .withCommittedRanges([range])
         .withCursor(focusedRow, cursorColumn)
         .withSelectionEnd(focusedRow, cursorColumn);
       return {

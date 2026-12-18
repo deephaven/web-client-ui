@@ -16,11 +16,16 @@ class MockKeyedGridModel extends MockGridModel {
 
   readonly hasUniqueSelectionKeys = true;
 
-  readonly viewport = { top: 0, bottom: 99 };
+  viewport = { top: 0, bottom: 99 };
 
-  // eslint-disable-next-line class-methods-use-this
-  valueForCell(_column: number, row: number): number {
-    return row;
+  /** Rows from this index on have not loaded. */
+  loadedRowCount = Infinity;
+
+  nullKeyRow: number | null = null;
+
+  valueForCell(_column: number, row: number): number | null | undefined {
+    if (row >= this.loadedRowCount) return undefined;
+    return row === this.nullKeyRow ? null : row;
   }
 
   // eslint-disable-next-line class-methods-use-this
@@ -119,6 +124,34 @@ describe.each<{
       expect(getSelectedRows(grid)).toEqual(
         selectionMode === 'single' ? [3] : [2, 3, 4]
       );
+    });
+  }
+);
+
+describe.each(['single', 'multiple'] as const)(
+  'go to a row that has not loaded with selection mode %s',
+  selectionMode => {
+    it('waits for its key instead of selecting the null key', () => {
+      const model = new MockKeyedGridModel({ rowCount: 100 });
+      model.viewport = { top: 0, bottom: 19 };
+      model.loadedRowCount = 50;
+      model.nullKeyRow = 2;
+      const ref = React.createRef<Grid>();
+      render(
+        <Grid
+          ref={ref}
+          model={model}
+          selectionMode={selectionMode}
+          createEmptySelection={createEmptySelection}
+        />
+      );
+      const grid = ref.current!;
+      act(() => grid.forceUpdate());
+      act(() => grid.setFocusRow(80));
+
+      const selection = grid.getSelection() as KeyedSelection;
+      expect(selection.isRowSelected(2)).toBe(false);
+      expect(selection.pendingRanges).toHaveLength(1);
     });
   }
 );
