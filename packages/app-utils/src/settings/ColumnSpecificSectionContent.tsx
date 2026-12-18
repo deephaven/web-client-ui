@@ -32,6 +32,7 @@ import {
   type RootState,
   type WorkspaceSettings,
 } from '@deephaven/redux';
+import Log from '@deephaven/log';
 import { assertNotNull } from '@deephaven/utils';
 import './FormattingSectionContent.css';
 import type { DebouncedFunc } from 'lodash';
@@ -48,13 +49,17 @@ import {
 import ColumnTypeOptions from './ColumnTypeOptions';
 import DateTimeOptions from './DateTimeOptions';
 
+const log = Log.module('ColumnSpecificSectionContent');
+
 export interface ColumnSpecificSectionContentProps {
   dh: typeof DhType;
   formatter: FormatterItem[];
   showTimeZone: boolean;
   showTSeparator: boolean;
   timeZone: string;
-  updateSettings: (settings: Partial<WorkspaceSettings>) => void;
+  updateSettings: (
+    settings: Partial<WorkspaceSettings>
+  ) => Promise<unknown> | void;
   scrollTo: (x: number, y: number) => void;
   defaultDecimalFormatOptions: FormatOption;
   defaultIntegerFormatOptions: FormatOption;
@@ -265,7 +270,9 @@ export class ColumnSpecificSectionContent extends PureComponent<
     const newSettings = {
       formatter: formatter as FormattingRule[],
     };
-    updateSettings(newSettings);
+    Promise.resolve(updateSettings(newSettings)).catch(error =>
+      log.error('Unable to save settings', error)
+    );
   }
 
   scrollToFormatBlockBottom(): void {

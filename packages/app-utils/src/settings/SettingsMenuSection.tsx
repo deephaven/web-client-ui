@@ -1,4 +1,4 @@
-import React, { type ReactElement } from 'react';
+import React, { type ReactElement, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Button, Collapse } from '@deephaven/components';
 import { vsTriangleDown } from '@deephaven/icons';
@@ -6,11 +6,13 @@ import { vsTriangleDown } from '@deephaven/icons';
 type SettingsMenuSectionProps = React.PropsWithChildren<{
   isExpanded: boolean;
   sectionKey: string;
-  title: ReactElement;
+  title: ReactNode;
   onToggle: (sectionkey: string) => void;
 }>;
 
-function SettingsMenuSection(props: SettingsMenuSectionProps): ReactElement {
+export function SettingsMenuSection(
+  props: SettingsMenuSectionProps
+): ReactElement {
   const { children, isExpanded, sectionKey, title, onToggle } = props;
   return (
     <>

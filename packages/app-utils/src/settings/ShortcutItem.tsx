@@ -142,7 +142,7 @@ export default function ShortcutItem({
       <div className="shortcut-item-container">
         <label className="shortcut-item-name">
           {shortcut.name}
-          {shortcut.tooltip !== undefined && (
+          {shortcut.tooltip != null && shortcut.tooltip !== '' && (
             <Tooltip>{shortcut.tooltip}</Tooltip>
           )}
         </label>

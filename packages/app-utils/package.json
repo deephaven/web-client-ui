@@ -19,9 +19,10 @@
   },
   "scripts": {
     "build": "cross-env NODE_ENV=production run-p build:*",
-    "build:babel": "babel ./src --out-dir ./dist --extensions \".ts,.tsx,.js,.jsx\" --source-maps --root-mode upward"
+    "build:babel": "babel ./src --out-dir ./dist --copy-files --no-copy-ignored --extensions \".ts,.tsx,.js,.jsx\" --source-maps --root-mode upward"
   },
   "devDependencies": {
+    "@deephaven/jsapi-shim": "file:../jsapi-shim",
     "@deephaven/test-utils": "file:../test-utils"
   },
   "dependencies": {
@@ -46,12 +47,16 @@
     "@deephaven/redux": "file:../redux",
     "@deephaven/storage": "file:../storage",
     "@deephaven/utils": "file:../utils",
+    "@fortawesome/react-fontawesome": "^0.2.0",
     "@paciolan/remote-component": "2.13.0",
     "@paciolan/remote-module-loader": "^3.0.2",
     "classnames": "^2.5.1",
     "lodash.debounce": "^4.0.8",
     "lodash.merge": "^4.6.2",
-    "lodash.throttle": "^4.1.1"
+    "lodash.throttle": "^4.1.1",
+    "memoizee": "^0.4.15",
+    "react-transition-group": "^4.4.2",
+    "redux-thunk": "^2.4.1"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",

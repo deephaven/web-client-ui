@@ -48,7 +48,22 @@ import TimeZoneOptions from './TimeZoneOptions';
 
 const log = Log.module('FormattingSectionContent');
 
-interface FormattingSectionContentProps {
+export interface FormattingSectionContentOwnProps {
+  /** Whether the user can change the time zone */
+  isTimeZoneEditable?: boolean;
+  /** Whether the user can change the default decimal format */
+  isDefaultDecimalFormatEditable?: boolean;
+  /** Whether the user can change the default integer format */
+  isDefaultIntegerFormatEditable?: boolean;
+  /** Whether the user can change whether truncated numbers show as ### */
+  isTruncateNumbersWithPoundEditable?: boolean;
+  /** Whether the user can change whether empty strings are shown */
+  isShowEmptyStringsEditable?: boolean;
+  /** Whether the user can change whether null strings are shown */
+  isShowNullStringsEditable?: boolean;
+}
+
+interface FormattingSectionContentStateProps {
   dh: typeof DhType;
   defaultDateTimeFormat: string;
   showTimeZone: boolean;
@@ -58,11 +73,20 @@ interface FormattingSectionContentProps {
   showEmptyStrings: boolean;
   showNullStrings: boolean;
   showExtraGroupColumn: boolean;
-  updateSettings: (settings: Partial<WorkspaceSettings>) => void;
   defaultDecimalFormatOptions: FormatOption;
   defaultIntegerFormatOptions: FormatOption;
   defaults: WorkspaceSettings;
 }
+
+interface FormattingSectionContentDispatchProps {
+  updateSettings: (
+    settings: Partial<WorkspaceSettings>
+  ) => Promise<unknown> | void;
+}
+
+type FormattingSectionContentProps = FormattingSectionContentOwnProps &
+  FormattingSectionContentStateProps &
+  FormattingSectionContentDispatchProps;
 
 interface FormattingSectionContentState {
   showTimeZone: boolean;
@@ -83,7 +107,12 @@ export class FormattingSectionContent extends PureComponent<
   FormattingSectionContentState
 > {
   static defaultProps = {
-    scrollTo: (): void => undefined,
+    isTimeZoneEditable: true,
+    isDefaultDecimalFormatEditable: true,
+    isDefaultIntegerFormatEditable: true,
+    isTruncateNumbersWithPoundEditable: true,
+    isShowEmptyStringsEditable: true,
+    isShowNullStringsEditable: true,
   };
 
   static inputDebounceTime = 250;
@@ -203,6 +232,7 @@ export class FormattingSectionContent extends PureComponent<
 
   handleDefaultDecimalFormatChange(event: ChangeEvent<HTMLInputElement>): void {
     log.debug('handleDefaultDecimalFormatChange', event.target.value);
+    const { dh } = this.props;
     const update = {
       defaultDecimalFormatOptions: {
         defaultFormatString: event.target.value,
@@ -222,6 +252,7 @@ export class FormattingSectionContent extends PureComponent<
 
   handleDefaultIntegerFormatChange(event: ChangeEvent<HTMLInputElement>): void {
     log.debug('handleDefaultIntegerFormatChange', event.target.value);
+    const { dh } = this.props;
     const update = {
       defaultIntegerFormatOptions: {
         defaultFormatString: event.target.value,
@@ -358,11 +389,22 @@ export class FormattingSectionContent extends PureComponent<
     );
     this.pendingUpdates = [];
 
-    updateSettings(updates);
+    Promise.resolve(updateSettings(updates)).catch(error =>
+      log.error('Unable to save settings', error)
+    );
   }
 
   render(): ReactElement {
-    const { defaults, dh } = this.props;
+    const {
+      defaults,
+      dh,
+      isTimeZoneEditable,
+      isDefaultDecimalFormatEditable,
+      isDefaultIntegerFormatEditable,
+      isTruncateNumbersWithPoundEditable,
+      isShowEmptyStringsEditable,
+      isShowNullStringsEditable,
+    } = this.props;
     const {
       defaultDateTimeFormat,
       defaultDecimalFormatOptions,
@@ -419,6 +461,7 @@ export class FormattingSectionContent extends PureComponent<
                 value={timeZone}
                 onChange={this.handleTimeZoneChange}
                 id="select-reset-timezone"
+                disabled={isTimeZoneEditable === false}
               >
                 <TimeZoneOptions />
               </Select>
@@ -520,6 +563,7 @@ export class FormattingSectionContent extends PureComponent<
                 id="default-decimal-format-input"
                 value={defaultDecimalFormatString}
                 onChange={this.handleDefaultDecimalFormatChange}
+                disabled={isDefaultDecimalFormatEditable === false}
               />
             </div>
             <div className="col-1 btn-col">
@@ -564,6 +608,7 @@ export class FormattingSectionContent extends PureComponent<
                 id="default-integer-format-input"
                 value={defaultIntegerFormatString}
                 onChange={this.handleDefaultIntegerFormatChange}
+                disabled={isDefaultIntegerFormatEditable === false}
               />
             </div>
             <div className="col-1 btn-col">
@@ -584,6 +629,7 @@ export class FormattingSectionContent extends PureComponent<
               <Checkbox
                 checked={truncateNumbersWithPound ?? null}
                 onChange={this.handleTruncateNumbersWithPoundChange}
+                disabled={isTruncateNumbersWithPoundEditable === false}
               >
                 Show truncated numbers as ###
               </Checkbox>
@@ -601,6 +647,7 @@ export class FormattingSectionContent extends PureComponent<
               <Checkbox
                 checked={showEmptyStrings ?? null}
                 onChange={this.handleShowEmptyStringsChange}
+                disabled={isShowEmptyStringsEditable === false}
               >
                 Show empty strings as{' '}
                 <span className="font-italic text-muted">empty</span>
@@ -608,6 +655,7 @@ export class FormattingSectionContent extends PureComponent<
               <Checkbox
                 checked={showNullStrings ?? null}
                 onChange={this.handleShowNullStringsChange}
+                disabled={isShowNullStringsEditable === false}
               >
                 Show null strings as{' '}
                 <span className="font-italic text-muted">null</span>
@@ -639,7 +687,7 @@ export class FormattingSectionContent extends PureComponent<
 
 const mapStateToProps = (
   state: RootState
-): Omit<FormattingSectionContentProps, 'updateSettings'> => ({
+): FormattingSectionContentStateProps => ({
   defaultDateTimeFormat: getDefaultDateTimeFormat(state),
   defaultDecimalFormatOptions: getDefaultDecimalFormatOptions(state),
   defaultIntegerFormatOptions: getDefaultIntegerFormatOptions(state),

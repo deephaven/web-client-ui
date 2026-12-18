@@ -1,5 +1,4 @@
 import React, { useCallback } from 'react';
-import { useDispatch } from 'react-redux';
 import {
   Content,
   ContextualHelp,
@@ -9,15 +8,21 @@ import {
 } from '@deephaven/components';
 import { getWebGL, getWebGLEditable, updateSettings } from '@deephaven/redux';
 import { useAppSelector } from '@deephaven/dashboard';
+import Log from '@deephaven/log';
+import useSettingsDispatch from './useSettingsDispatch';
 
-function AdvancedSectionContent(): JSX.Element {
-  const dispatch = useDispatch();
+const log = Log.module('AdvancedSectionContent');
+
+export function AdvancedSectionContent(): JSX.Element {
+  const dispatch = useSettingsDispatch();
   const webgl = useAppSelector(getWebGL);
   const webglEditable = useAppSelector(getWebGLEditable);
 
   const handleWebglChange = useCallback(
     (newValue: boolean) => {
-      dispatch(updateSettings({ webgl: newValue }));
+      dispatch(updateSettings({ webgl: newValue })).catch(error =>
+        log.error('Unable to save settings', error)
+      );
     },
     [dispatch]
   );

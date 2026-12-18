@@ -7,11 +7,16 @@ import {
   updateSettings as updateSettingsAction,
   type WorkspaceSettings,
 } from '@deephaven/redux';
+import Log from '@deephaven/log';
 import ShortcutItem from './ShortcutItem';
+
+const log = Log.module('ShortcutsSectionContent');
 
 type ShortcutSectionContentProps = {
   shortcutOverrides: WorkspaceSettings['shortcutOverrides'];
-  updateSettings: (settings: Partial<WorkspaceSettings>) => void;
+  updateSettings: (
+    settings: Partial<WorkspaceSettings>
+  ) => Promise<unknown> | void;
 };
 
 function ShortcutSectionContent({
@@ -38,9 +43,11 @@ function ShortcutSectionContent({
         }
       });
 
-      updateSettings({
-        shortcutOverrides: newOverrides,
-      });
+      Promise.resolve(
+        updateSettings({
+          shortcutOverrides: newOverrides,
+        })
+      ).catch(error => log.error('Unable to save shortcut overrides', error));
     },
     [updateSettings, shortcutOverrides]
   );
