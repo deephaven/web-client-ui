@@ -664,6 +664,27 @@ describe('drags existing items', () => {
     expect(verifyPath('stack.0', layout).config.id).toBe('b');
   });
 
+  it('does not maximise a stack again when its only dragged item is closed', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'row',
+          content: [
+            { type: 'stack', content: [createComponent('a')] },
+            { type: 'stack', content: [createComponent('b')] },
+          ],
+        },
+      ],
+    });
+    verifyPath('row.0', layout).toggleMaximise();
+
+    startTabDrag(700, 300, 'row.0');
+    verifyPath('row.0.0', layout).close();
+
+    expect(layout.toConfig().maximisedItemId).toBeUndefined();
+    expect(verifyPath('stack.0', layout).config.id).toBe('b');
+  });
+
   it('cancels a drag from a drag source and can drag from it again', async () => {
     layout = await createLayout({
       content: [

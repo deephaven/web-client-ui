@@ -378,11 +378,9 @@ export default class DragProxy extends EventEmitter {
         // Not part of the layout, so destroy it to ensure clean up happens
         this._contentItem._$destroy();
       }
-    } else if (
-      this._wasMaximised &&
-      this._originalParent?.element[0].isConnected === true
-    ) {
-      this._originalParent.toggleMaximise();
+    } else if (this._wasMaximised && !this._isItemDestroyed) {
+      // When the item was closed, its stack may be about to be removed too, so it isn't maximised again
+      this._originalParent?.toggleMaximise();
     }
 
     this._finish();
