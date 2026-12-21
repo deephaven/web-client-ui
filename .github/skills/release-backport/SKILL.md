@@ -42,7 +42,7 @@ Use a separate worktree so the user's `main` checkout is untouched. Name the bra
 git worktree add -b 20261216-v1-cherry-pick ../20261216-v1-cherry-pick origin/release/vX
 cd ../20261216-v1-cherry-pick
 git cherry-pick -x <sha...>      # -x records the original main commit
-npm ci && npm run types && npm run test:unit -- --maxWorkers=2
+npm ci && npm run build:necessary && npm run types && npm run test:unit -- --maxWorkers=2
 ```
 
 ## 5. Open the PR
