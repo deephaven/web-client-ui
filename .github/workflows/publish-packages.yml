@@ -58,15 +58,28 @@ jobs:
         # Authenticates with trusted publishing (OIDC), which requires the
         # "Allow npm dist-tag" permission on each package's trusted publisher and
         # npm >= 11.21.0 (bundled with the Node version in .nvmrc).
+        # Every package is attempted before failing, so all missing permissions are
+        # reported at once. After fixing them, re-run the job: `lerna publish
+        # from-package` skips versions that are already published, and adding a
+        # dist-tag that is already set is a no-op.
         if: ${{ github.event_name == 'release' && env.EXTRA_DIST_TAGS != '' }}
         run: |
           set -euo pipefail
           mapfile -t PACKAGES < <(jq -r 'select(.private != true) | "\(.name)@\(.version)"' packages/*/package.json)
+          FAILED=()
           for tag in $EXTRA_DIST_TAGS; do
             for pkg in "${PACKAGES[@]}"; do
-              npm dist-tag add "$pkg" "$tag"
+              if ! npm dist-tag add "$pkg" "$tag"; then
+                echo "::error::Failed to add dist-tag $tag to $pkg"
+                FAILED+=("$pkg $tag")
+              fi
             done
           done
+          if (( ${#FAILED[@]} > 0 )); then
+            printf 'Failed to add dist-tags:\n'
+            printf '  %s\n' "${FAILED[@]}"
+            exit 1
+          fi
       - name: Wait for packages to be available on npm
         # The registry CDN caches package metadata (max-age=300), so a just-published
         # version can be missing from `npm info`/`npm install` for several minutes.
