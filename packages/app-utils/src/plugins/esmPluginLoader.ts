@@ -16,55 +16,12 @@ declare global {
   }
 }
 
-/** Reserved words that cannot be used as `export const <name>` identifiers. */
-const RESERVED_WORDS = new Set([
-  'break',
-  'case',
-  'catch',
-  'class',
-  'const',
-  'continue',
-  'debugger',
-  'default',
-  'delete',
-  'do',
-  'else',
-  'enum',
-  'export',
-  'extends',
-  'false',
-  'finally',
-  'for',
-  'function',
-  'if',
-  'import',
-  'in',
-  'instanceof',
-  'new',
-  'null',
-  'return',
-  'super',
-  'switch',
-  'this',
-  'throw',
-  'true',
-  'try',
-  'typeof',
-  'var',
-  'void',
-  'while',
-  'with',
-  'yield',
-  'let',
-  'static',
-  'await',
-]);
-
-const IDENTIFIER_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-
-function isValidExportName(name: string): boolean {
-  return IDENTIFIER_REGEX.test(name) && !RESERVED_WORDS.has(name);
-}
+/**
+ * Export names are emitted as `export { local as name }` aliases, which may be
+ * any IdentifierName (including reserved words like `default` or `public`), and
+ * never clash with the wrapper's own bindings.
+ */
+const EXPORT_NAME_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /**
  * Blob URLs of the re-export modules already added to the import map, keyed by
@@ -72,6 +29,13 @@ function isValidExportName(name: string): boolean {
  * import map semantics.
  */
 const sharedModuleUrls = new Map<string, string>();
+
+/**
+ * Resolved entry URLs of ES module plugins, keyed by their module namespace.
+ * Mapping a plugin's package name to this URL makes importers share the
+ * already-loaded module instance, keeping its live bindings.
+ */
+const esModuleUrls = new WeakMap<object, string>();
 
 /**
  * Plugin entry sources that have already been fetched, keyed by resolved URL.
@@ -99,7 +63,7 @@ function createReexportModule(specifier: string, value: unknown): string {
   const namedExports =
     value != null && typeof value === 'object'
       ? Object.keys(value as Record<string, unknown>).filter(
-          key => key !== 'default' && isValidExportName(key)
+          key => key !== 'default' && EXPORT_NAME_REGEX.test(key)
         )
       : [];
 
@@ -113,9 +77,16 @@ function createReexportModule(specifier: string, value: unknown): string {
     // itself is the default (e.g. the React object for `react`).
     'export default (__m && __m.default !== undefined) ? __m.default : __m;',
     ...namedExports.map(
-      name => `export const ${name} = __m[${JSON.stringify(name)}];`
+      (name, i) => `const __e${i} = __m[${JSON.stringify(name)}];`
     ),
   ];
+  if (namedExports.length > 0) {
+    lines.push(
+      `export { ${namedExports
+        .map((name, i) => `__e${i} as ${name}`)
+        .join(', ')} };`
+    );
+  }
 
   const blob = new Blob([lines.join('\n')], {
     type: 'application/javascript',
@@ -124,8 +95,10 @@ function createReexportModule(specifier: string, value: unknown): string {
 }
 
 /**
- * Expose modules to ES module plugins under their bare specifiers by mapping
- * each specifier to a blob re-export module. Specifiers that are already
+ * Expose modules to ES module plugins under their bare specifiers. ES module
+ * plugins loaded earlier map to their own entry URL; anything else (host
+ * singletons, CommonJS plugins) maps to a blob re-export module. Specifiers
+ * that are already
  * exposed are skipped, so this is cheap to call before every plugin import and
  * picks up plugins registered in the resolve map since the last call.
  * es-module-shims must be loaded first.
@@ -138,8 +111,14 @@ function registerSharedModules(modules: Record<string, unknown>): void {
     if (sharedModuleUrls.has(specifier)) {
       return;
     }
-    sharedModules[specifier] = value;
-    const url = createReexportModule(specifier, value);
+    let url =
+      value != null && typeof value === 'object'
+        ? esModuleUrls.get(value)
+        : undefined;
+    if (url == null) {
+      sharedModules[specifier] = value;
+      url = createReexportModule(specifier, value);
+    }
     sharedModuleUrls.set(specifier, url);
     imports[specifier] = url;
   });
@@ -194,7 +173,7 @@ function ensureEsModuleShims(): Promise<void> {
  * Load an ES module plugin whose entry source has already been fetched. The
  * source is handed to es-module-shims through the source hook so it is not
  * fetched again, while relative chunk imports still resolve against `pluginUrl`.
- * @param pluginUrl The URL of the ESM plugin entry
+ * @param pluginUrl The URL of the ESM plugin entry, after any redirects
  * @param source The already-fetched entry source
  * @param sharedModules Modules the plugin may import by bare specifier: host
  *   singletons and previously loaded plugins
@@ -210,7 +189,9 @@ export async function loadEsModulePlugin(
   const resolvedUrl = new URL(pluginUrl, document.baseURI).href;
   prefetchedSources.set(resolvedUrl, source);
   try {
-    return await window.importShim(pluginUrl);
+    const pluginModule = await window.importShim(resolvedUrl);
+    esModuleUrls.set(pluginModule, resolvedUrl);
+    return pluginModule;
   } finally {
     prefetchedSources.delete(resolvedUrl);
   }

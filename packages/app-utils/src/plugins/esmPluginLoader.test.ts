@@ -35,7 +35,15 @@ async function evaluateReexportModule(
   const source = await readBlob(blobsByUrl.get(url) as Blob);
   const body = source
     .replace('export default ', 'exports.default = ')
-    .replace(/export const (\w+) =/g, 'exports.$1 =');
+    .replace(/export \{ (.*) \};/, (_, specifiers: string) =>
+      specifiers
+        .split(', ')
+        .map(specifier => {
+          const [local, name] = specifier.split(' as ');
+          return `exports[${JSON.stringify(name)}] = ${local};`;
+        })
+        .join('\n')
+    );
   const exports: Record<string, unknown> = {};
   // eslint-disable-next-line no-new-func
   new Function('window', 'exports', body)(window, exports);
@@ -128,6 +136,32 @@ describe('loadEsModulePlugin', () => {
     expect(logExports.default).toBe(Log);
     expect(logExports.Log).toBe(Log);
     expect(logExports.logInit).toBe(logInit);
+  });
+
+  it('exposes export names that are reserved words or clash with wrapper bindings', async () => {
+    const dep = { public: 1, class: 2, __m: 3, __e0: 4, default: 5 };
+    mockImportShim.mockResolvedValue({});
+
+    await loader.loadEsModulePlugin(PLUGIN_URL, PLUGIN_SOURCE, { dep });
+
+    const depExports = await evaluateReexportModule(getImportMap().dep);
+    expect(depExports).toEqual(dep);
+  });
+
+  it('maps previously loaded ES module plugins to their entry URL', async () => {
+    const pluginA = { default: { name: 'a' } };
+    mockImportShim.mockResolvedValueOnce(pluginA).mockResolvedValue({});
+
+    await loader.loadEsModulePlugin(PLUGIN_URL, PLUGIN_SOURCE, {});
+    await loader.loadEsModulePlugin(
+      'http://localhost/plugins/b/index.js',
+      PLUGIN_SOURCE,
+      { '@scope/plugin-a': pluginA }
+    );
+
+    // Importers share the loaded module instance (and its live bindings)
+    // rather than a snapshot wrapper.
+    expect(getImportMap()['@scope/plugin-a']).toBe(PLUGIN_URL);
   });
 
   it('only adds specifiers that are not already exposed', async () => {

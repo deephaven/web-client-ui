@@ -333,6 +333,34 @@ describe('loadModulePlugins', () => {
     });
   });
 
+  it('loads ES module plugins from the redirected entry URL', async () => {
+    const redirectedUrl = `${BASE_URL}/test-plugin-a/v2/index.js`;
+    global.fetch = jest.fn().mockImplementation(async (url: string) =>
+      url.endsWith('/manifest.json')
+        ? {
+            ok: true,
+            json: async () => ({
+              plugins: [
+                { name: 'test-plugin-a', main: 'index.js', version: '1.0.0' },
+              ],
+            }),
+          }
+        : { ok: true, url: redirectedUrl, text: async () => PLUGIN_SOURCE }
+    );
+    compileCommonJsModule.mockReturnValueOnce(null);
+    loadEsModulePlugin.mockResolvedValueOnce({
+      default: makePlugin('test-plugin-a'),
+    });
+
+    await loadModulePlugins(BASE_URL);
+
+    expect(loadEsModulePlugin).toHaveBeenCalledWith(
+      redirectedUrl,
+      PLUGIN_SOURCE,
+      expect.anything()
+    );
+  });
+
   it('lets ES module plugins import previously loaded CommonJS plugins', async () => {
     const moduleA = { default: makePlugin('test-plugin-a') };
     const pluginB = makePlugin('test-plugin-b');

@@ -66,7 +66,9 @@ export async function loadModulePlugin(
   log.debug('Loading plugin as an ES module', pluginUrl);
   // Read `resolve` at load time so plugins registered by earlier dependency
   // levels are importable.
-  return (await loadEsModulePlugin(pluginUrl, source, {
+  // Resolve relative chunk imports and `import.meta.url` against the final
+  // URL if the entry was redirected.
+  return (await loadEsModulePlugin(res.url || pluginUrl, source, {
     ...resolve,
     ...esmResolveOverrides,
   })) as LegacyPlugin | { default: Plugin };
