@@ -218,7 +218,8 @@ test.describe('tests golden-layout operations', () => {
     const dropTargetIndicator = page.locator('.lm_dropTargetIndicator');
 
     // manual drag so we can take screenshot of indicator
-    await dragTab.hover();
+    // grab near the tab's left edge, so the dragged tab stays on screen at the layout's left edge
+    await dragTab.hover({ position: { x: 5, y: 10 } });
     await page.mouse.down();
     await page.mouse.move(10, 100);
 

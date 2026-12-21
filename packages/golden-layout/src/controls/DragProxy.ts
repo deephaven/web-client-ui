@@ -40,9 +40,16 @@ export default class DragProxy extends EventEmitter {
   /** Whether dropping on the last valid area would put the item back where it already is */
   private _isOverOriginalPosition = false;
 
-  /** Items created by a drag source aren't in the layout yet, so they render inside the proxy */
+  /**
+   * Items created by a drag source aren't in the layout yet, so they render inside the proxy.
+   * Items already in the layout are left alone, and the proxy is just their tab.
+   */
   private _rendersContent: boolean;
   private _wasMaximised = false;
+
+  /** Offset from the pointer to the proxy, so a dragged tab stays where it was grabbed */
+  private _grabOffsetX = 0;
+  private _grabOffsetY = 0;
 
   private _minX: number;
   private _maxX: number;
@@ -97,13 +104,21 @@ export default class DragProxy extends EventEmitter {
     }
 
     this.element = $(DragProxy._template);
-    if (originalParent && originalParent._side) {
+    if (!this._rendersContent) {
+      this.element.addClass('lm_dragProxy_tab');
+      this.element.find('.lm_content').remove();
+
+      const tabOffset = this._contentItem.tab?.element.offset();
+      if (tabOffset != null) {
+        this._grabOffsetX = tabOffset.left - x;
+        this._grabOffsetY = tabOffset.top - y;
+      }
+    } else if (originalParent && originalParent._side) {
       this._sided = originalParent._sided;
       this.element.addClass('lm_' + originalParent._side);
       if (['right', 'bottom'].indexOf(originalParent._side.toString()) >= 0)
         this.element.find('.lm_content').after(this.element.find('.lm_header'));
     }
-    this.element.css({ left: x, top: y });
     this._proxyTab = this.element.find('.lm_tab');
     this._proxyTab.attr(
       'title',
@@ -112,7 +127,6 @@ export default class DragProxy extends EventEmitter {
     this.element.find('.lm_title').text(this._contentItem.config.title ?? '');
     this.childElementContainer = this.element.find('.lm_content');
 
-    // The layout is left untouched until the drop, so items already in the layout stay where they are
     if (this._rendersContent) {
       this.childElementContainer.append(contentItem.element);
     }
@@ -180,7 +194,10 @@ export default class DragProxy extends EventEmitter {
    * @param y The y position in px
    */
   _setDropPosition(x: number, y: number) {
-    this.element.css({ left: x, top: y });
+    this.element.css({
+      left: x + this._grabOffsetX,
+      top: y + this._grabOffsetY,
+    });
     this._area = this._layoutManager._$getArea(x, y);
 
     if (this._area === null) {
@@ -383,6 +400,10 @@ export default class DragProxy extends EventEmitter {
    * Updates the DragProxy's dimensions
    */
   _setDimensions() {
+    if (!this._rendersContent) {
+      return;
+    }
+
     const dimensions = this._layoutManager.config.dimensions;
     let width = dimensions.dragProxyWidth;
     let height = dimensions.dragProxyHeight;
@@ -393,11 +414,6 @@ export default class DragProxy extends EventEmitter {
     height -= !this._sided ? dimensions.headerHeight : 0;
     this.childElementContainer.width(width);
     this.childElementContainer.height(height);
-
-    if (!this._rendersContent) {
-      return;
-    }
-
     this._contentItem.element.width(width);
     this._contentItem.element.height(height);
     this._contentItem.callDownwards('_$show');

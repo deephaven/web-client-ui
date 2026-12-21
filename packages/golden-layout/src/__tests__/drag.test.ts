@@ -330,6 +330,33 @@ describe('drags existing items', () => {
     expect(isInDocumentWhenShown).toEqual([true]);
   });
 
+  it('drags only the tab of an item in the layout', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            { ...createComponent('a'), title: 'Panel A' },
+            createComponent('b'),
+          ],
+        },
+      ],
+    });
+    const stack = verifyPath('stack', layout);
+
+    startTabDrag(700, 300);
+
+    const proxy = $('.lm_dragProxy');
+    expect(proxy.find('.lm_title').text()).toBe('Panel A');
+    expect(proxy.find('.lm_content').length).toBe(0);
+    expect(stack.element.find('.a').length).toBe(1);
+    // The tab keeps its offset from the pointer: the mocked tab is at 0,0 and grabbed at 10,10
+    expect(proxy[0].style.left).toBe('690px');
+    expect(proxy[0].style.top).toBe('290px');
+
+    pressEscape();
+  });
+
   it('cancels the drag with Escape', async () => {
     layout = await createLayout({
       content: [
