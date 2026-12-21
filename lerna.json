@@ -3,10 +3,12 @@
   "version": "1.35.0",
   "command": {
     "publish": {
-      "distTag": "latest"
+      "distTag": "beta"
     },
     "version": {
-      "changelogPreset": "conventionalcommits"
+      "changelogPreset": "conventionalcommits",
+      "conventionalPrerelease": true,
+      "preid": "beta"
     }
   },
   "$schema": "node_modules/lerna/schemas/lerna-schema.json"
