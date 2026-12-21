@@ -24,3 +24,4 @@ This file is read by both Copilot cloud agent and Copilot code review.
   - `ui-ux.instructions.md`
   - `code-quality.instructions.md`
   - `tests.instructions.md`
+  - `golden-layout.instructions.md` (edge cases for drag/drop and layout tree changes)

@@ -14,5 +14,5 @@ applyTo: 'packages/**/*.{ts,tsx,js,jsx},package.json,tsconfig.json,lerna.json,nx
 - Prefer changes that reuse existing workspace packages over duplicating logic in app packages.
 - Watch for dependency mistakes that break repository rules, especially direct `@adobe/react-spectrum` imports outside `packages/components/src/spectrum/**` and `packages/components/src/theme/**`.
 - Watch for imports of a package's own `@deephaven/<name>` alias from within that same package; relative imports should be used instead.
-- For build or workflow changes, check that the required validation order still makes sense: Node 24/npm 11, `npm ci --no-audit`, `npm run build:necessary`, then targeted lint/tests or full build.
+- For build or workflow changes, check that the validation order in `AGENTS.md` (`build:necessary` before types, lint, or tests) still holds.
 - Only raise architecture comments when the issue would make the design harder to extend, harder to reason about, or inconsistent with the existing package model.
