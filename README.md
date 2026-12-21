@@ -264,7 +264,13 @@ When a pre-release line on `main` is ready to become stable (e.g. `2.0.0-beta.N`
 
    Later releases from this branch use the regular `version-bump` command.
 
-7. On `main`, start the next pre-release line (e.g. `premajor` to `3.0.0-beta.0`) as described in [Releasing a New Version](#releasing-a-new-version), and update `EXTRA_DIST_TAGS` in [publish-packages.yml](./.github/workflows/publish-packages.yml) if the pre-release dist-tags change. Otherwise the next release from `main` would be an older pre-release of the version that is already stable.
+7. On `main`, start the next pre-release line (e.g. `premajor` to `3.0.0-beta.0`) so the next release from `main` isn't an older pre-release of the version that is already stable:
+
+   - Add the new pre-release line to the `@deephaven/grid` and `@deephaven/iris-grid` peer dependency ranges in [plugin/package.json](./packages/plugin/package.json) and [playwright-grid/package.json](./packages/playwright-grid/package.json) (e.g. `>=1.29.0 || >=2.0.0-beta.0 || >=3.0.0-beta.0`), then run `npm install` to update `package-lock.json`. Semver ranges only match pre-releases of the exact version they name, so without this the lockfile update during `version-bump` fails to resolve the peer dependencies.
+
+   - Update `EXTRA_DIST_TAGS` in [publish-packages.yml](./.github/workflows/publish-packages.yml) if the pre-release dist-tags change.
+
+   - Bump the version as described in [Releasing a New Version](#releasing-a-new-version).
 
 ## Creating a hotfix/LTS branch
 
