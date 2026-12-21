@@ -582,6 +582,13 @@ export default class Stack extends AbstractContentItem {
   }
 
   /**
+   * @returns The tab index an item would be dropped at, or undefined if it isn't being dropped on the header
+   */
+  _$getHeaderDropIndex() {
+    return this._dropSegment === 'header' ? this._dropIndex : undefined;
+  }
+
+  /**
    * The header drop index is chosen while the dragged tab is still in this stack.
    * Shift it to account for that tab being removed right before the drop.
    *

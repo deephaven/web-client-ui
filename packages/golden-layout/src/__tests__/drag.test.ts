@@ -513,6 +513,77 @@ describe('drags existing items', () => {
     );
   });
 
+  it('keeps the grab offset of a tab dragged from a maximised stack', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const stack = verifyPath('stack', layout);
+    const tabElement = stack.header.tabs[0].element[0];
+    stack.toggleMaximise();
+    // The tab is at the top left while maximised, and moves when the stack is un-maximised
+    const mockedOffset = $.fn.offset;
+    $.fn.offset = function (this: JQuery) {
+      if (this[0] === tabElement && !stack.isMaximised) {
+        return { left: 400, top: 300 };
+      }
+      return mockedOffset.call(this);
+    } as typeof $.fn.offset;
+
+    try {
+      startTabDrag(700, 300);
+    } finally {
+      $.fn.offset = mockedOffset;
+    }
+
+    // Grabbed at 10,10 with the tab at 0,0
+    const proxy = $('.lm_dragProxy');
+    expect(proxy[0].style.left).toBe('690px');
+    expect(proxy[0].style.top).toBe('290px');
+
+    pressEscape();
+  });
+
+  it('reorders a tab after the header autoscrolls away from its position', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            createComponent('a'),
+            createComponent('b'),
+            createComponent('c'),
+          ],
+        },
+      ],
+    });
+    const stack = verifyPath('stack', layout);
+    const mockRect = (element: HTMLElement, left: number, right: number) =>
+      jest
+        .spyOn(element, 'getBoundingClientRect')
+        .mockReturnValue({ left, right, top: 0, bottom: 20 } as DOMRect);
+    mockRect(stack.header.tabsContainer[0], 0, 300);
+    stack.header.tabs.forEach((tab: { element: JQuery }, i: number) =>
+      mockRect(tab.element[0] as HTMLElement, i * 100, (i + 1) * 100)
+    );
+
+    // Over the right half of its own tab, which is a no-op
+    startTabDrag(60, 75);
+    // The header autoscrolls and moves the drop position after the last tab
+    stack._highlightHeaderDropZone(250);
+    $(document).trigger('mouseup');
+
+    expect(
+      stack.contentItems.map(
+        (item: { config: { id: string } }) => item.config.id
+      )
+    ).toEqual(['b', 'c', 'a']);
+  });
+
   it('cancels a drag from a drag source and can drag from it again', async () => {
     layout = await createLayout({
       content: [

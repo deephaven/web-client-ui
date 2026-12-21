@@ -37,8 +37,6 @@ export default class DragProxy extends EventEmitter {
 
   private _area: ItemArea | null = null;
   private _lastValidArea: ItemArea | null = null;
-  /** Whether dropping on the last valid area would put the item back where it already is */
-  private _isOverOriginalPosition = false;
 
   /**
    * Items created by a drag source aren't in the layout yet, so they render inside the proxy.
@@ -88,6 +86,15 @@ export default class DragProxy extends EventEmitter {
 
     this._layoutManager._$deferStateChanges();
 
+    // Measure before un-maximising the stack below, which moves the tab
+    const tabOffset = this._rendersContent
+      ? undefined
+      : this._contentItem.tab?.element.offset();
+    if (tabOffset != null) {
+      this._grabOffsetX = tabOffset.left - x;
+      this._grabOffsetY = tabOffset.top - y;
+    }
+
     if (originalParent?.isMaximised === true) {
       this._wasMaximised = true;
       originalParent.toggleMaximise();
@@ -107,12 +114,6 @@ export default class DragProxy extends EventEmitter {
     if (!this._rendersContent) {
       this.element.addClass('lm_dragProxy_tab');
       this.element.find('.lm_content').remove();
-
-      const tabOffset = this._contentItem.tab?.element.offset();
-      if (tabOffset != null) {
-        this._grabOffsetX = tabOffset.left - x;
-        this._grabOffsetY = tabOffset.top - y;
-      }
     } else if (originalParent && originalParent._side) {
       this._sided = originalParent._sided;
       this.element.addClass('lm_' + originalParent._side);
@@ -207,7 +208,6 @@ export default class DragProxy extends EventEmitter {
     this._lastValidArea = this._area;
 
     if (this._isOriginalStack(this._area)) {
-      this._isOverOriginalPosition = true;
       this._layoutManager.tabDropPlaceholder.remove();
       this._layoutManager.dropTargetIndicator?.hide();
       return;
@@ -215,10 +215,30 @@ export default class DragProxy extends EventEmitter {
 
     this._area.contentItem._$highlightDropZone(x, y, this._area);
 
-    this._isOverOriginalPosition = this._isTabPlaceholderBesideOwnTab();
-    if (this._isOverOriginalPosition) {
+    if (this._isTabPlaceholderBesideOwnTab()) {
       this._highlightOwnTab();
     }
+  }
+
+  /**
+   * Whether dropping on the area would put the item back where it already is.
+   * Uses the stack's current header drop index, as the header can also move it while autoscrolling.
+   *
+   * @param area The area being dropped on
+   */
+  _isOriginalPosition(area: ItemArea) {
+    if (this._isOriginalStack(area)) {
+      return true;
+    }
+    if (
+      this._originalParent == null ||
+      area.contentItem !== this._originalParent
+    ) {
+      return false;
+    }
+    const dropIndex = this._originalParent._$getHeaderDropIndex();
+    const index = this._originalParent.contentItems.indexOf(this._contentItem);
+    return dropIndex === index || dropIndex === index + 1;
   }
 
   /**
@@ -282,7 +302,7 @@ export default class DragProxy extends EventEmitter {
      * If the pointer isn't over a valid drop area right now, use the last one it was over
      */
     const area = this._area ?? this._lastValidArea;
-    if (area == null || this._isOverOriginalPosition) {
+    if (area == null || this._isOriginalPosition(area)) {
       this._cancel();
       return;
     }
