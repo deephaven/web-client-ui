@@ -16,7 +16,7 @@ const LazyExampleContent = React.lazy(() => import('./LazyExampleContent'));
  * lazy-loads the styled content chunk when requested.
  */
 function ExampleWidgetView({
-  fetch,
+  metadata,
 }: WidgetComponentProps): React.ReactElement {
   const [showContent, setShowContent] = useState(false);
 
@@ -38,7 +38,7 @@ function ExampleWidgetView({
       </Button>
       {showContent && (
         <Suspense fallback={<div>Loading…</div>}>
-          <LazyExampleContent fetch={fetch} />
+          <LazyExampleContent widgetType={metadata?.type} />
         </Suspense>
       )}
     </div>

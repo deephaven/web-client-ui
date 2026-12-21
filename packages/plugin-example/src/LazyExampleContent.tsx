@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import './LazyExampleContent.css';
 
 interface LazyExampleContentProps {
-  fetch: () => Promise<unknown>;
+  widgetType?: string;
 }
 
 /**
@@ -11,30 +11,8 @@ interface LazyExampleContentProps {
  * is injected only once the chunk is loaded.
  */
 function LazyExampleContent({
-  fetch,
+  widgetType = 'unknown',
 }: LazyExampleContentProps): React.ReactElement {
-  const [widgetType, setWidgetType] = useState<string>('loading…');
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch()
-      .then(widget => {
-        if (!cancelled) {
-          setWidgetType(
-            (widget as { type?: string })?.type ?? 'unknown widget'
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setWidgetType('failed to fetch widget');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fetch]);
-
   return (
     <div className="dh-example-plugin-card">
       <h3 className="dh-example-plugin-card__title">Lazy-loaded content</h3>
