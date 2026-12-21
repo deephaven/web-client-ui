@@ -15,6 +15,10 @@ on:
         description: 'Commit to deploy from. Defaults to branch used for workflow_dispatch action.'
         required: false
         default: ''
+env:
+  # Space-separated dist-tags added to released packages in addition to the
+  # `distTag` in lerna.json. npm can only apply one tag at publish time.
+  EXTRA_DIST_TAGS: 'sanluis'
 jobs:
   publish-packages:
     runs-on: ubuntu-24.04
@@ -50,17 +54,32 @@ jobs:
       - name: Publish production packages
         if: ${{ github.event_name == 'release' }}
         run: ./node_modules/.bin/lerna publish from-package --yes
+      - name: Add extra dist-tags
+        # Authenticates with trusted publishing (OIDC), which requires the
+        # "Allow npm dist-tag" permission on each package's trusted publisher and
+        # npm >= 11.21.0 (bundled with the Node version in .nvmrc).
+        if: ${{ github.event_name == 'release' && env.EXTRA_DIST_TAGS != '' }}
+        run: |
+          set -euo pipefail
+          mapfile -t PACKAGES < <(jq -r 'select(.private != true) | "\(.name)@\(.version)"' packages/*/package.json)
+          for tag in $EXTRA_DIST_TAGS; do
+            for pkg in "${PACKAGES[@]}"; do
+              npm dist-tag add "$pkg" "$tag"
+            done
+          done
       - name: Wait for packages to be available on npm
         # The registry CDN caches package metadata (max-age=300), so a just-published
         # version can be missing from `npm info`/`npm install` for several minutes.
         # The CDN varies on the Accept header, so poll the exact requests npm makes:
         # full metadata for `npm info` (deephaven-core) and abbreviated metadata for
         # `npm install` (enterprise), at npm's escaped scoped-package URL. Wait until
-        # every public package reports its version and `latest` dist-tag in both.
+        # every public package reports its version and all of its dist-tags in both.
         if: ${{ github.event_name == 'release' }}
         timeout-minutes: 20
         run: |
           set -euo pipefail
+          DIST_TAGS=$(jq -c --arg extra "$EXTRA_DIST_TAGS" \
+            '[.command.publish.distTag // "latest"] + ($extra | split(" ") | map(select(length > 0)))' lerna.json)
           ACCEPT_HEADERS=(
             'application/json'
             'application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*'
@@ -69,7 +88,8 @@ jobs:
             local url="https://registry.npmjs.org/${1/\//%2f}"
             for accept in "${ACCEPT_HEADERS[@]}"; do
               curl -fsS --compressed -H "Accept: $accept" "$url" \
-                | jq -e --arg v "$2" '.versions[$v] and .["dist-tags"].latest == $v' > /dev/null \
+                | jq -e --arg v "$2" --argjson tags "$DIST_TAGS" \
+                  '.versions[$v] and (.["dist-tags"] as $dt | all($tags[]; $dt[.] == $v))' > /dev/null \
                 || return 1
             done
           }
@@ -84,7 +104,8 @@ jobs:
             echo "$name@$version is available"
           done
       - name: Update deephaven-core
-        if: ${{ github.event_name == 'release' }}
+        # Downstream consumers only take stable releases, not pre-releases (e.g. betas from main)
+        if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         run: |
           curl -L \
           -H "Accept: application/vnd.github+json" \
@@ -94,7 +115,7 @@ jobs:
       - name: Parse related issues
         # Shared by the enterprise dispatch and the Jira ticket steps below
         id: related-issues
-        if: ${{ github.event_name == 'release' }}
+        if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         env:
           RELEASE_NOTES: ${{ github.event.release.body }}
         run: |
@@ -107,7 +128,7 @@ jobs:
       - name: Create Jira release ticket
         # Posts to a Jira Automation "Incoming webhook" rule that creates the
         # "Update web version on G+" task and links the DH- issues in the notes
-        if: ${{ github.event_name == 'release' }}
+        if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         continue-on-error: true
         env:
           RELEASE_VERSION: ${{ github.event.release.tag_name }}
@@ -137,7 +158,7 @@ jobs:
               -H "X-Automation-Webhook-Token: $JIRA_WEBHOOK_SECRET" \
               --data @- "$JIRA_WEBHOOK_URL"
       - name: Update enterprise
-        if: ${{ github.event_name == 'release' }}
+        if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         env:
           RELEASE_VERSION: ${{ github.event.release.tag_name }}
           RELATED_ISSUES: ${{ steps.related-issues.outputs.list }}
