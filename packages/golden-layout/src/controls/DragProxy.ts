@@ -4,6 +4,7 @@ import { isStack } from '../items';
 import type LayoutManager from '../LayoutManager';
 import type { DragListener } from '../utils';
 import { stripTags, EventEmitter } from '../utils';
+import type { BubblingEvent } from '../utils';
 
 /**
  * This class creates a temporary container
@@ -44,6 +45,8 @@ export default class DragProxy extends EventEmitter {
    */
   private _rendersContent: boolean;
   private _wasMaximised = false;
+  private _isFinished = false;
+  private _isItemDestroyed = false;
 
   /** Offset from the pointer to the proxy, so a dragged tab stays where it was grabbed */
   private _grabOffsetX = 0;
@@ -82,6 +85,7 @@ export default class DragProxy extends EventEmitter {
     this._dragListener.on('drag', this._onDrag, this);
     this._dragListener.on('dragStop', this._onDrop, this);
     this._dragListener.on('dragCancel', this._onCancel, this);
+    this._contentItem.on('itemDestroyed', this._onItemDestroyed, this);
     document.addEventListener('keydown', this._onKeyDown, true);
 
     this._layoutManager._$deferStateChanges();
@@ -308,8 +312,14 @@ export default class DragProxy extends EventEmitter {
     }
 
     this._layoutManager.dropTargetIndicator?.hide();
-    this._removeFromTree(area);
-    area.contentItem._$onDrop(this._contentItem, area);
+    try {
+      this._removeFromTree(area);
+      area.contentItem._$onDrop(this._contentItem, area);
+    } catch (e) {
+      // Always end the drag, so state changes aren't held back forever
+      this._finish();
+      throw e;
+    }
 
     // Its old stack hid the item when activating a sibling. Stacks show the item they add,
     // but rows, columns and root don't, so show it here.
@@ -328,6 +338,20 @@ export default class DragProxy extends EventEmitter {
     this._cancel();
   }
 
+  /**
+   * The item can be closed while it is dragged, e.g. by a panel closing itself. There is nothing left to drop.
+   *
+   * @param event The bubbling event, which may have come from a descendant of the item
+   */
+  _onItemDestroyed(event: BubblingEvent) {
+    if (event.origin !== this._contentItem) {
+      return;
+    }
+    this._isItemDestroyed = true;
+    this._dragListener.cancelDrag();
+    this._cancel();
+  }
+
   _onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape') {
       return;
@@ -342,20 +366,35 @@ export default class DragProxy extends EventEmitter {
    * Ends the drag without changing the layout
    */
   _cancel() {
+    if (this._isFinished) {
+      return;
+    }
+
     this._layoutManager.dropTargetIndicator?.hide();
     this._layoutManager.tabDropPlaceholder.remove();
 
     if (this._rendersContent) {
-      // Not part of the layout, so destroy it to ensure clean up happens
-      this._contentItem._$destroy();
-    } else if (this._wasMaximised) {
-      this._originalParent?.toggleMaximise();
+      if (!this._isItemDestroyed) {
+        // Not part of the layout, so destroy it to ensure clean up happens
+        this._contentItem._$destroy();
+      }
+    } else if (
+      this._wasMaximised &&
+      this._originalParent?.element[0].isConnected === true
+    ) {
+      this._originalParent.toggleMaximise();
     }
 
     this._finish();
   }
 
   _finish() {
+    if (this._isFinished) {
+      return;
+    }
+    this._isFinished = true;
+
+    this._contentItem.off('itemDestroyed', this._onItemDestroyed, this);
     this._dragListener.off('drag', this._onDrag, this);
     this._dragListener.off('dragStop', this._onDrop, this);
     this._dragListener.off('dragCancel', this._onCancel, this);

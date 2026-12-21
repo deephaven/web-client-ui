@@ -258,9 +258,14 @@ describe('drags existing items', () => {
     return JSON.stringify(layout?.toConfig().content);
   }
 
-  /** Picks up the tab of the first item in the stack at the given path and moves it to the given position */
-  function startTabDrag(x: number, y: number, stackPath = 'stack') {
-    const tab = verifyPath(stackPath, layout!).header.tabs[0].element;
+  /** Picks up a tab of the stack at the given path and moves it to the given position */
+  function startTabDrag(
+    x: number,
+    y: number,
+    stackPath = 'stack',
+    tabIndex = 0
+  ) {
+    const tab = verifyPath(stackPath, layout!).header.tabs[tabIndex].element;
 
     const mousedown = $.Event('mousedown') as JQuery.TriggeredEvent;
     mousedown.pageX = 10;
@@ -563,9 +568,14 @@ describe('drags existing items', () => {
     });
     const stack = verifyPath('stack', layout);
     const mockRect = (element: HTMLElement, left: number, right: number) =>
-      jest
-        .spyOn(element, 'getBoundingClientRect')
-        .mockReturnValue({ left, right, top: 0, bottom: 20 } as DOMRect);
+      jest.spyOn(element, 'getBoundingClientRect').mockReturnValue({
+        left,
+        right,
+        width: right - left,
+        top: 0,
+        bottom: 20,
+        height: 20,
+      } as DOMRect);
     mockRect(stack.header.tabsContainer[0], 0, 300);
     stack.header.tabs.forEach((tab: { element: JQuery }, i: number) =>
       mockRect(tab.element[0] as HTMLElement, i * 100, (i + 1) * 100)
@@ -582,6 +592,76 @@ describe('drags existing items', () => {
         (item: { config: { id: string } }) => item.config.id
       )
     ).toEqual(['b', 'c', 'a']);
+  });
+
+  it('moves a tab to the blank header space after the last tab', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [
+            createComponent('a'),
+            createComponent('b'),
+            createComponent('c'),
+          ],
+        },
+      ],
+    });
+    const stack = verifyPath('stack', layout);
+    const mockRect = (element: HTMLElement, left: number, right: number) =>
+      jest.spyOn(element, 'getBoundingClientRect').mockReturnValue({
+        left,
+        right,
+        width: right - left,
+        top: 0,
+        bottom: 20,
+        height: 20,
+      } as DOMRect);
+    mockRect(stack.header.tabsContainer[0], 0, 400);
+    // The header spans the stack, so the blank space after the tabs is part of it
+    (stack.header.element[0] as HTMLElement).style.width = '800px';
+    stack.header.tabs.forEach((tab: { element: JQuery }, i: number) =>
+      mockRect(tab.element[0] as HTMLElement, i * 100, (i + 1) * 100)
+    );
+
+    // Over the left half of its own tab, then the blank space after the last tab
+    startTabDrag(120, 75, 'stack', 1);
+    const mousemove = $.Event('mousemove') as JQuery.TriggeredEvent;
+    mousemove.pageX = 350;
+    mousemove.pageY = 75;
+    $(document).trigger(mousemove);
+    $(document).trigger('mouseup');
+
+    expect(
+      stack.contentItems.map(
+        (item: { config: { id: string } }) => item.config.id
+      )
+    ).toEqual(['a', 'c', 'b']);
+  });
+
+  it('ends the drag when the dragged item is closed', async () => {
+    layout = await createLayout({
+      content: [
+        {
+          type: 'stack',
+          content: [createComponent('a'), createComponent('b')],
+        },
+      ],
+    });
+    const onStateChanged = jest.fn();
+    layout.on('stateChanged', onStateChanged);
+
+    startTabDrag(700, 300);
+    verifyPath('stack.0', layout).close();
+
+    expect($('.lm_dragProxy').length).toBe(0);
+
+    $(document).trigger('mouseup');
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    expect(onStateChanged).toHaveBeenCalled();
+    expect(verifyPath('stack', layout).contentItems.length).toBe(1);
+    expect(verifyPath('stack.0', layout).config.id).toBe('b');
   });
 
   it('cancels a drag from a drag source and can drag from it again', async () => {

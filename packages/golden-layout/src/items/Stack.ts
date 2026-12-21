@@ -537,23 +537,23 @@ export default class Stack extends AbstractContentItem {
 
     // if its not inide a placeholder,
     if (!(placeholderRect.left < x && x < placeholderRect.right)) {
-      // which tab is it over ...
-      for (var i = 0; i < tabsLength; i++) {
+      // which tab is it over, or the last tab if it isn't over any
+      let tabIndex = tabsLength - 1;
+      for (let i = 0; i < tabsLength; i++) {
+        tabIndex = i;
         tabElement = this.header.tabs[i].element;
         tabRect = tabElement.get(0)?.getBoundingClientRect();
         if (tabRect && tabRect.left < x && x < tabRect.right) {
-          this._dropIndex = i;
           break;
         }
       }
 
-      // we have tabRect at this x,y from the loop above
       if (tabElement && tabRect && x < tabRect.left + tabRect.width * 0.5) {
         // mostly before an element, insert placeholder before
+        this._dropIndex = tabIndex;
         tabElement.before(this.layoutManager.tabDropPlaceholder);
       } else if (tabElement) {
-        // x is likely after the lhe last item, position after and increase drop index
-        this._dropIndex = Math.min((this._dropIndex ?? 0) + 1, tabsLength);
+        this._dropIndex = tabIndex + 1;
         tabElement.after(this.layoutManager.tabDropPlaceholder);
       }
     }
