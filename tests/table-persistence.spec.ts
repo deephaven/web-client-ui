@@ -15,6 +15,12 @@ import {
  * disconnect" is enabled (the default), so they can't be used here.
  */
 
+// Opening a table makes TableSaver hold the download service worker's
+// ServiceWorker object, and WebKit's content process can crash when the page
+// reloads while holding it. These tests don't download, so block the worker;
+// TableSaver then uses its blob fallback.
+test.use({ serviceWorkers: 'block' });
+
 /** localStorage key the app persists its workspace under */
 const WORKSPACE_STORAGE_KEY = 'deephaven.WorkspaceStorage';
 
