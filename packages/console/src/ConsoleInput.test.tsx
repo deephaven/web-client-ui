@@ -7,7 +7,7 @@ import { type CommandHistoryStorage } from './command-history';
 
 /**
  * Mock MonacoTheme so LINE_HEIGHT resolves to a real number.
- * scss files are mocked as identity-obj-proxy by moduleNameMapper, which
+ * css files are mocked as identity-obj-proxy by moduleNameMapper, which
  * returns the property key as the value, making parseInt return NaN.
  */
 jest.mock('./monaco', () => ({
@@ -182,5 +182,30 @@ describe('ConsoleInput session transition', () => {
     expect(session1.closeDocument).toHaveBeenCalledTimes(1);
     // session2 is the last active session and is closed only at unmount
     expect(session2.closeDocument).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConsoleInput initial focus', () => {
+  it('focuses the editor once it is initialized when nothing else has focus', async () => {
+    const session = makeSession();
+    const ref = React.createRef<ConsoleInput>();
+    const { container } = await renderConsoleInput(session, ref);
+
+    expect(container.querySelector('textarea')).toHaveFocus();
+  });
+
+  it('leaves focus alone when it moved elsewhere before the editor initialized', async () => {
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+    try {
+      const session = makeSession();
+      const ref = React.createRef<ConsoleInput>();
+      await renderConsoleInput(session, ref);
+
+      expect(other).toHaveFocus();
+    } finally {
+      other.remove();
+    }
   });
 });

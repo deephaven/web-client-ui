@@ -1,8 +1,8 @@
 # Runs `test:node` scripts (`node --test` suites against built output) on each
 # OS, since Node module loading behavior differs by platform (e.g. Windows
 # absolute paths are not valid ESM import specifiers).
-# When adding `test:node` to a package, add it to the `paths` filters and the
-# build `--scope` below.
+# When adding `test:node` to a package, add it to the `paths` filters and, if
+# it needs a build, the build `--scope` below.
 
 name: Unit Tests (Node.js)
 
@@ -14,6 +14,7 @@ on:
       - 'feature/**'
     paths:
       - 'packages/jsapi-nodejs/**'
+      - 'packages/stylelint-config/**'
       - '.github/workflows/unit-nodejs.yml'
   pull_request:
     branches:
@@ -22,6 +23,7 @@ on:
       - 'feature/**'
     paths:
       - 'packages/jsapi-nodejs/**'
+      - 'packages/stylelint-config/**'
       - '.github/workflows/unit-nodejs.yml'
 jobs:
   node-test:

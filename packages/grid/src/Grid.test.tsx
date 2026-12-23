@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { TestUtils } from '@deephaven/test-utils';
 import Grid, { type GridProps } from './Grid';
 import GridRange from './GridRange';
+import GridMetricCalculator from './GridMetricCalculator';
 import GridRenderer from './GridRenderer';
 import GridTheme, { type GridTheme as GridThemeType } from './GridTheme';
 import GridUtils from './GridUtils';
 import MockGridModel from './MockGridModel';
 import MockGridData from './MockGridData';
-import { type VisibleIndex } from './GridMetrics';
+import { type GridMetrics, type VisibleIndex } from './GridMetrics';
 import type GridModel from './GridModel';
 import { type CellInputRendererRegistry } from './GridRendererTypes';
 
@@ -1299,6 +1300,31 @@ describe('column separators', () => {
       expect(component.state.draggingColumnSeparator).toBeDefined();
     });
 
+    it('updates the column width metrics on every drag move', () => {
+      const component = makeGridComponent(new MockGridModel(), resizableTheme);
+      const separatorX = getColumnSeparatorX(0);
+      const headerY = getColumnHeaderY();
+      const initialWidth = component.metrics?.visibleColumnWidths.get(0) ?? 0;
+      expect(initialWidth).toBeGreaterThan(0);
+
+      mouseDown(0, 0, component, {}, separatorX, headerY);
+
+      fireEvent.mouseMove(component.canvas!, {
+        clientX: separatorX + 20,
+        clientY: headerY,
+      });
+      const draggedWidth = component.metrics?.visibleColumnWidths.get(0) ?? 0;
+      expect(draggedWidth).toBeGreaterThan(initialWidth);
+
+      fireEvent.mouseMove(component.canvas!, {
+        clientX: separatorX + 40,
+        clientY: headerY,
+      });
+      expect(component.metrics?.visibleColumnWidths.get(0)).toBe(
+        draggedWidth + 20
+      );
+    });
+
     it('should complete resize on mouse up', () => {
       const component = makeGridComponent(new MockGridModel(), resizableTheme);
       const separatorX = getColumnSeparatorX(0);
@@ -1320,6 +1346,35 @@ describe('column separators', () => {
       // Should complete the resize
       expect(component.state.isDragging).toBe(false);
       expect(component.state.draggingColumnSeparator).toBeNull();
+    });
+
+    it('keeps the mouse position when the pointer leaves the canvas due to blocked events during a drag', () => {
+      const component = makeGridComponent(new MockGridModel(), resizableTheme);
+      const separatorX = getColumnSeparatorX(0);
+      const headerY = getColumnHeaderY();
+      const newX = separatorX + 50;
+
+      mouseDown(0, 0, component, {}, separatorX, headerY);
+      fireEvent.mouseMove(window, { clientX: newX, clientY: headerY });
+      expect(document.documentElement).toHaveClass('grid-block-events');
+
+      fireEvent.mouseLeave(component.canvas!, {
+        clientX: newX,
+        clientY: headerY,
+      });
+      expect(component.state.mouseX).toBe(newX);
+      expect(component.state.mouseY).toBe(headerY);
+
+      fireEvent.mouseUp(window, { clientX: newX, clientY: headerY, button: 0 });
+      expect(component.state.mouseX).toBe(newX);
+      expect(component.state.mouseY).toBe(headerY);
+
+      fireEvent.mouseLeave(component.canvas!, {
+        clientX: newX,
+        clientY: headerY,
+      });
+      expect(component.state.mouseX).toBeNull();
+      expect(component.state.mouseY).toBeNull();
     });
 
     it('should not initiate resize when not over separator', () => {
@@ -1830,5 +1885,265 @@ describe('accessibility fallback content', () => {
 
     const table = getFallback(component).getByRole('table');
     expect(within(table).queryByText('0,0')).toBeNull();
+  });
+});
+
+describe('css transform scale', () => {
+  const SCALE = 2;
+
+  function makeScaledGrid(scale: number): Grid {
+    const component = makeGridComponent();
+    jest
+      .spyOn(component.canvas as HTMLCanvasElement, 'getBoundingClientRect')
+      .mockReturnValue(
+        new DOMRect(100, 50, VIEW_SIZE * scale, VIEW_SIZE * scale)
+      );
+    component.updateMetrics();
+    return component;
+  }
+
+  it('includes the ratio of rendered to layout size in the metrics', () => {
+    const component = makeScaledGrid(SCALE);
+    const { scaleX, scaleY } = component.metrics as GridMetrics;
+    expect({ scaleX, scaleY }).toEqual({ scaleX: SCALE, scaleY: SCALE });
+  });
+
+  it('maps client coordinates back to layout coordinates', () => {
+    const component = makeScaledGrid(SCALE);
+    const { rowHeaderWidth, columnHeaderHeight } = defaultTheme;
+    const point = component.getGridPointFromEvent({
+      clientX: 100 + (rowHeaderWidth + 1) * SCALE,
+      clientY: 50 + (columnHeaderHeight + 1) * SCALE,
+    } as MouseEvent);
+    expect(point.column).toBe(0);
+    expect(point.row).toBe(0);
+  });
+
+  it('sizes the canvas from the wrapper layout size, not its scaled bounds', () => {
+    const component = makeGridComponent();
+    const canvas = component.canvas as HTMLCanvasElement;
+    jest
+      .spyOn(
+        component.canvasWrapper.current as HTMLDivElement,
+        'getBoundingClientRect'
+      )
+      .mockReturnValue(new DOMRect(0, 0, VIEW_SIZE * SCALE, VIEW_SIZE * SCALE));
+    // Force updateCanvasScale past its unchanged-size early return
+    canvas.style.width = '1px';
+    canvas.style.height = '1px';
+
+    component.updateCanvas();
+
+    expect(canvas.style.width).toBe(`${VIEW_SIZE}px`);
+    expect(canvas.style.height).toBe(`${VIEW_SIZE}px`);
+  });
+
+  it('floors fractional wrapper sizes instead of rounding them', () => {
+    const component = makeGridComponent();
+    const canvas = component.canvas as HTMLCanvasElement;
+    const wrapper = component.canvasWrapper.current as HTMLDivElement;
+    // clientWidth/clientHeight report the rounded-up size of the fractional layout size
+    wrapper.style.width = '600.6px';
+    wrapper.style.height = '143.5px';
+    Object.defineProperty(wrapper, 'clientWidth', {
+      value: 601,
+      configurable: true,
+    });
+    Object.defineProperty(wrapper, 'clientHeight', {
+      value: 144,
+      configurable: true,
+    });
+
+    component.updateCanvas();
+
+    expect(canvas.style.width).toBe('600px');
+    expect(canvas.style.height).toBe('143px');
+  });
+
+  it('follows the layout size and keeps the scale when the container resizes', () => {
+    const RESIZED = 600;
+    const component = makeScaledGrid(SCALE);
+    const canvas = component.canvas as HTMLCanvasElement;
+    const wrapper = component.canvasWrapper.current as HTMLDivElement;
+
+    // A flex resize changes layout size only; the rendered size stays layout size times the scale
+    [wrapper, canvas].forEach(element => {
+      Object.defineProperty(element, 'clientWidth', {
+        value: RESIZED,
+        configurable: true,
+      });
+      Object.defineProperty(element, 'clientHeight', {
+        value: RESIZED,
+        configurable: true,
+      });
+    });
+    jest
+      .spyOn(canvas, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(100, 50, RESIZED * SCALE, RESIZED * SCALE));
+
+    component.handleResize();
+
+    expect(canvas.style.width).toBe(`${RESIZED}px`);
+    expect(canvas.style.height).toBe(`${RESIZED}px`);
+    const { width, height, scaleX, scaleY } = component.metrics as GridMetrics;
+    expect({ width, height, scaleX, scaleY }).toEqual({
+      width: RESIZED,
+      height: RESIZED,
+      scaleX: SCALE,
+      scaleY: SCALE,
+    });
+
+    const { rowHeaderWidth, columnHeaderHeight } = defaultTheme;
+    const point = component.getGridPointFromEvent({
+      clientX: 100 + (rowHeaderWidth + 1) * SCALE,
+      clientY: 50 + (columnHeaderHeight + 1) * SCALE,
+    } as MouseEvent);
+    expect(point.column).toBe(0);
+    expect(point.row).toBe(0);
+  });
+});
+
+describe('metrics memoization', () => {
+  function makeSpiedGrid() {
+    const component = makeGridComponent();
+    const getMetrics = jest.spyOn(component.metricCalculator, 'getMetrics');
+    return { component, getMetrics };
+  }
+
+  it('does not recalculate metrics when drawing the state componentDidUpdate calculated', () => {
+    const { component, getMetrics } = makeSpiedGrid();
+
+    act(() => component.setState({ top: 5 }));
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+    const { metrics } = component;
+
+    component.updateCanvas();
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+    expect(component.metrics).toBe(metrics);
+    expect(component.prevMetrics).toBe(metrics);
+  });
+
+  it('calculates metrics once per forced update', () => {
+    const { component, getMetrics } = makeSpiedGrid();
+
+    component.updateCanvas();
+    expect(getMetrics).not.toHaveBeenCalled();
+
+    act(() => component.forceUpdate());
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+    component.updateCanvas();
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('recalculates metrics when drawing a different state than was calculated', () => {
+    const { component, getMetrics } = makeSpiedGrid();
+
+    component.updateMetrics({ ...component.state, top: 3 });
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+
+    component.updateCanvas();
+    expect(getMetrics).toHaveBeenCalledTimes(2);
+    expect(getMetrics).toHaveBeenLastCalledWith(
+      expect.objectContaining({ top: 0 })
+    );
+  });
+
+  it('recalculates metrics when the canvas size changes', () => {
+    const { component, getMetrics } = makeSpiedGrid();
+    jest
+      .spyOn(component.canvas as HTMLCanvasElement, 'clientWidth', 'get')
+      .mockReturnValue(VIEW_SIZE / 2);
+
+    component.updateCanvas();
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+    expect(getMetrics).toHaveBeenLastCalledWith(
+      expect.objectContaining({ width: VIEW_SIZE / 2 })
+    );
+  });
+
+  it('recalculates metrics when the metric calculator changes', () => {
+    const { component } = makeSpiedGrid();
+    const metricCalculator = new GridMetricCalculator();
+    const getMetrics = jest.spyOn(metricCalculator, 'getMetrics');
+    component.metricCalculator = metricCalculator;
+
+    component.updateCanvas();
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('always recalculates metrics when updateMetrics is called directly', () => {
+    const { component, getMetrics } = makeSpiedGrid();
+
+    component.updateMetrics();
+    component.updateMetrics();
+    expect(getMetrics).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('theme', () => {
+  it('keeps a stable theme per grid when grids use different themes', () => {
+    const grid1 = makeGridComponent(new MockGridModel(), {
+      ...defaultTheme,
+      rowHeight: 10,
+    });
+    const grid2 = makeGridComponent(new MockGridModel(), {
+      ...defaultTheme,
+      rowHeight: 20,
+    });
+
+    const theme1 = grid1.getTheme();
+    const theme2 = grid2.getTheme();
+    expect(theme1.rowHeight).toBe(10);
+    expect(theme2.rowHeight).toBe(20);
+    expect(grid1.getTheme()).toBe(theme1);
+    expect(grid2.getTheme()).toBe(theme2);
+  });
+
+  it('shares the theme between grids with the same theme', () => {
+    const theme = { ...defaultTheme, rowHeight: 30 };
+    const grid1 = makeGridComponent(new MockGridModel(), theme);
+    const grid2 = makeGridComponent(new MockGridModel(), theme);
+
+    expect(grid1.getTheme()).toBe(grid2.getTheme());
+  });
+});
+
+describe('metrics updates', () => {
+  let frames: FrameRequestCallback[];
+
+  beforeEach(() => {
+    frames = [];
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+      frames.push(cb);
+      return frames.length;
+    });
+  });
+
+  afterEach(() => {
+    jest.mocked(window.requestAnimationFrame).mockRestore();
+  });
+
+  function flushFrames() {
+    act(() => {
+      frames.splice(0).forEach(cb => cb(0));
+    });
+  }
+
+  it('redraws without recalculating metrics when only the pointer moves', () => {
+    const component = makeGridComponent();
+    flushFrames();
+    const getMetrics = jest.spyOn(component.metricCalculator, 'getMetrics');
+    const drawCanvas = jest.spyOn(component.renderer, 'drawCanvas');
+
+    mouseMove(2, 3, component);
+    flushFrames();
+
+    expect(drawCanvas).toHaveBeenCalled();
+    expect(getMetrics).not.toHaveBeenCalled();
+
+    act(() => component.forceUpdate());
+    flushFrames();
+
+    expect(getMetrics).toHaveBeenCalled();
   });
 });

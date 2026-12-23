@@ -4,6 +4,8 @@
  * Dependencies for Remote Components
  */
 import react from 'react';
+import * as ReactJsxRuntime from 'react/jsx-runtime';
+import * as ReactJsxDevRuntime from 'react/jsx-dev-runtime';
 import * as redux from 'redux';
 import * as reactRedux from 'react-redux';
 import ReactDOM from 'react-dom';
@@ -27,6 +29,10 @@ import * as DeephavenPlugin from '@deephaven/plugin';
 // eslint-disable-next-line import/prefer-default-export
 export const resolve: Record<string, unknown> = {
   react,
+  // Plugins that externalize the JSX runtime must use the host's copy so the
+  // elements they create match the host's React version.
+  'react/jsx-runtime': ReactJsxRuntime,
+  'react/jsx-dev-runtime': ReactJsxDevRuntime,
   'react-dom': ReactDOM,
   redux,
   'react-redux': reactRedux,

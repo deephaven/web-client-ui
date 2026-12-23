@@ -104,8 +104,8 @@ class DataBarCellRenderer extends CellRenderer {
       width: textWidth,
     } = GridUtils.getTextRenderMetrics(state, column, row);
 
-    const fontWidthLower = fontWidthsLower.get(context.font);
-    const fontWidthUpper = fontWidthsUpper.get(context.font);
+    const fontWidthLower = fontWidthsLower.get(theme.font);
+    const fontWidthUpper = fontWidthsUpper.get(theme.font);
     const truncationChar = model.truncationCharForCell(modelColumn, modelRow);
     const truncatedText = this.getCachedTruncatedString(
       context,

@@ -3,6 +3,96 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.0.0-beta.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v2.0.0-beta.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+- Styles are plain CSS. `@deephaven/components` no longer
+  ships Sass (`scss/`) or depends on `bootstrap`: import
+  `@deephaven/components/styles/BaseStyleSheet.css` and use the `--dh-*`
+  CSS custom properties instead of Sass variables and mixins. Bootstrap
+  classes Deephaven doesn't use are removed. The `css/` build outputs of
+  `@deephaven/components` and `@deephaven/golden-layout` are removed;
+  golden-layout's stylesheets are in `styles/`.
+  `@deephaven/stylelint-config` no longer lints SCSS and requires
+  stylelint 17. `@deephaven/babel-preset` no longer handles `.scss`
+  imports.
+
+  [DH-24131]: https://deephaven.atlassian.net/browse/DH-24131?atlOrigin=eyJpIjoiNWRkNTljNzYxNjVmNDY3MDlhMDU5Y2ZhYzA5YTRkZjUiLCJwIjoiZ2l0aHViLWNvbS1KU1cifQ
+
+  ***
+
+### Features
+
+- DH-21744: Add extension points for advanced filters ([#2864](https://github.com/deephaven/web-client-ui/issues/2864)) ([7ed77d0](https://github.com/deephaven/web-client-ui/commit/7ed77d0695cb9c59803f42e52b015a283b532174)), references [#2602](https://github.com/deephaven/web-client-ui/issues/2602)
+- DH-24131: Migrate styles from Sass to plain CSS ([#2780](https://github.com/deephaven/web-client-ui/issues/2780)) ([2adfff7](https://github.com/deephaven/web-client-ui/commit/2adfff7c99b0c84c9a7f8e78acccdb992bc46dad)), references [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#1680](https://github.com/deephaven/web-client-ui/issues/1680) [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#2774](https://github.com/deephaven/web-client-ui/issues/2774)
+- DH-24686: Replace compiled formula filters with built-in filters ([#2885](https://github.com/deephaven/web-client-ui/issues/2885)) ([a829584](https://github.com/deephaven/web-client-ui/commit/a829584799ffa71fb6f7a093f76265c55b6539f3))
+
+### Bug Fixes
+
+- keep iris-grid viewport columns in sync after custom column changes ([#2839](https://github.com/deephaven/web-client-ui/issues/2839)) ([79c7427](https://github.com/deephaven/web-client-ui/commit/79c7427ff8ee047d3a5aacc73680cba4b5557111)), closes [#2833](https://github.com/deephaven/web-client-ui/issues/2833)
+
+### Performance Improvements
+
+- Draw grid text cells faster ([#2874](https://github.com/deephaven/web-client-ui/issues/2874)) ([3f1acc3](https://github.com/deephaven/web-client-ui/commit/3f1acc36fe667f076ec2b54391504122ac1ea4e5))
+
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Features
+
+- DH-24331: Omit default values from dehydrated layouts and grid state ([#2820](https://github.com/deephaven/web-client-ui/issues/2820)) ([d9bcd84](https://github.com/deephaven/web-client-ui/commit/d9bcd84161dd6a9cae185a0e73854d643bd7b00e))
+
+### Bug Fixes
+
+- DH-24482: Keep filters on their columns when a custom column is removed ([#2856](https://github.com/deephaven/web-client-ui/issues/2856)) ([1beac18](https://github.com/deephaven/web-client-ui/commit/1beac186190bdfcdf932db69caaf773389be967b)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24488: Remove a deleted custom column from its column header group ([#2857](https://github.com/deephaven/web-client-ui/issues/2857)) ([cc860a7](https://github.com/deephaven/web-client-ui/commit/cc860a7f9c7621def99883cc41b04dfea2f670e4)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- Stop the "Waiting for viewport..." bar sticking on tables shorter than the viewport ([#2810](https://github.com/deephaven/web-client-ui/issues/2810)) ([5fb701d](https://github.com/deephaven/web-client-ui/commit/5fb701dfc6689d381a8a08327ee2d818ed62708e)), closes [#2792](https://github.com/deephaven/web-client-ui/issues/2792)
+
+## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
+
+### Bug Fixes
+
+- DH-24324: Move model transform after custom columns in the model queue ([#2821](https://github.com/deephaven/web-client-ui/issues/2821)) ([ba00829](https://github.com/deephaven/web-client-ui/commit/ba008292e9ee6c6b09c491ef705e29d316f787d0))
+- DH-24490: Fix advancedFilter applying same filter multiple times ([#2849](https://github.com/deephaven/web-client-ui/issues/2849)) ([31931ad](https://github.com/deephaven/web-client-ui/commit/31931ad1b2ad3452ff46bfdad36ff39a8021d806))
+- **iris-grid:** DH-24329: Don't overwrite quick filter input while typing ([#2847](https://github.com/deephaven/web-client-ui/issues/2847)) ([84e3ba1](https://github.com/deephaven/web-client-ui/commit/84e3ba1791649d8c6222532278826c229372043e))
+- Support standard JS RangeSet iterators in CSV download ([#2846](https://github.com/deephaven/web-client-ui/issues/2846)) ([3b430ca](https://github.com/deephaven/web-client-ui/commit/3b430ca37731c49fc42796fe526eb4df3bf0f8ad)), closes [#2844](https://github.com/deephaven/web-client-ui/issues/2844), references [deephaven-core#8300](https://github.com/deephaven-core/issues/8300) [#2842](https://github.com/deephaven/web-client-ui/issues/2842)
+
+## [1.34.2](https://github.com/deephaven/web-client-ui/compare/v1.34.1...v1.34.2) (2026-11-20)
+
+### Bug Fixes
+
+- **iris-grid:** Keep caller `this` for inner model methods in IrisGridProxyModel ([#2842](https://github.com/deephaven/web-client-ui/issues/2842)) ([63c01bc](https://github.com/deephaven/web-client-ui/commit/63c01bc02e0409ee4626f2b70870af0e16d13733)), closes [#2824](https://github.com/deephaven/web-client-ui/issues/2824), references [#2824](https://github.com/deephaven/web-client-ui/issues/2824) [#2824](https://github.com/deephaven/web-client-ui/issues/2824)
+
+## [1.34.1](https://github.com/deephaven/web-client-ui/compare/v1.34.0...v1.34.1) (2026-11-19)
+
+**Note:** Version bump only for package @deephaven/iris-grid
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+### Bug Fixes
+
+- DH-24090: Fix stale data in totals row on empty filtered table ([#2811](https://github.com/deephaven/web-client-ui/issues/2811)) ([c846b6b](https://github.com/deephaven/web-client-ui/commit/c846b6baa92086ff33c98307c7da8d2863a52f3a))
+
+### Performance Improvements
+
+- **grid:** DH-24203: More grid performance improvements ([#2824](https://github.com/deephaven/web-client-ui/issues/2824)) ([2cd5aec](https://github.com/deephaven/web-client-ui/commit/2cd5aecf8a3e010608fb126e7d4b1bc7ade6e4e1))
+
+## [1.33.1](https://github.com/deephaven/web-client-ui/compare/v1.33.0...v1.33.1) (2026-11-04)
+
+**Note:** Version bump only for package @deephaven/iris-grid
+
+## [1.33.0](https://github.com/deephaven/web-client-ui/compare/v1.32.0...v1.33.0) (2026-10-28)
+
+### Features
+
+- DH-24072: Allow for grid scaling ([#2774](https://github.com/deephaven/web-client-ui/issues/2774)) ([894356f](https://github.com/deephaven/web-client-ui/commit/894356f89ce5e1a6832234981124d32c81bbc558))
+
+## [1.32.0](https://github.com/deephaven/web-client-ui/compare/v1.31.0...v1.32.0) (2026-10-19)
+
+### Bug Fixes
+
+- DH-23999: Fix Hidden Column Break Filter by Value ([#2772](https://github.com/deephaven/web-client-ui/issues/2772)) ([6988dce](https://github.com/deephaven/web-client-ui/commit/6988dce53af64d767c65393259d247c07fd6e752))
+
 ## [1.31.0](https://github.com/deephaven/web-client-ui/compare/v1.30.1...v1.31.0) (2026-10-07)
 
 ### ⚠ BREAKING CHANGES

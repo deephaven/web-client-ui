@@ -1,8 +1,11 @@
+/* eslint class-methods-use-this: "off" */
 import React from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GridA11yFallback, { type GridDrawListener } from './GridA11yFallback';
 import type GridMetrics from './GridMetrics';
+import { type ModelIndex } from './GridMetrics';
+import GridModel from './GridModel';
 import { type GridRenderState } from './GridRendererTypes';
 import MockGridModel from './MockGridModel';
 
@@ -14,11 +17,46 @@ const ROW_HEADER_WIDTH = 30;
 const MODEL = new MockGridModel({ rowCount: 100, columnCount: 3 });
 const SUMMARY = 'Grid with 100 rows and 3 columns.';
 
+/** Groups columns 1 and 2 under `A`, and all three under `All` */
+class GroupedGridModel extends GridModel {
+  get rowCount(): number {
+    return 100;
+  }
+
+  get columnCount(): number {
+    return 3;
+  }
+
+  get columnHeaderMaxDepth(): number {
+    return 3;
+  }
+
+  textForCell(column: ModelIndex, row: ModelIndex): string {
+    return `${column},${row}`;
+  }
+
+  // Grouping falls back to comparing header text when the model declares no group objects
+  textForColumnHeader(column: ModelIndex, depth = 0): string | undefined {
+    if (depth === 2) {
+      return 'All';
+    }
+    if (depth === 1) {
+      return column === 0 ? undefined : 'A';
+    }
+    return `${column}`;
+  }
+}
+
 /** Make metrics for a viewport laid out left to right and top to bottom */
 function makeMetrics({
   columns = [0, 1],
   rows = [0, 1],
-}: { columns?: number[]; rows?: number[] } = {}): GridMetrics {
+  columnHeaderMaxDepth = 1,
+}: {
+  columns?: number[];
+  rows?: number[];
+  columnHeaderMaxDepth?: number;
+} = {}): GridMetrics {
   const allColumnWidths = new Map<number, number>();
   const allColumnXs = new Map<number, number>();
   const modelColumns = new Map<number, number>();
@@ -49,10 +87,11 @@ function makeMetrics({
     modelColumns,
     modelRows,
     gridX: ROW_HEADER_WIDTH,
-    gridY: HEADER_HEIGHT,
+    gridY: columnHeaderMaxDepth * HEADER_HEIGHT,
     columnHeaderHeight: HEADER_HEIGHT,
+    columnHeaderMaxDepth,
     width: ROW_HEADER_WIDTH + 400,
-    height: HEADER_HEIGHT + 200,
+    height: columnHeaderMaxDepth * HEADER_HEIGHT + 200,
     verticalBarWidth: 0,
     horizontalBarHeight: 0,
     floatingLeftWidth: 0,
@@ -65,8 +104,10 @@ function makeMetrics({
 }
 
 function renderFallback({
+  model = MODEL,
   metrics = makeMetrics(),
 }: {
+  model?: GridModel;
   metrics?: GridMetrics | null;
 } = {}) {
   // The grid replays its most recent draw to each new listener, then notifies
@@ -78,7 +119,7 @@ function renderFallback({
       return;
     }
     const renderState = {
-      model: MODEL,
+      model,
       metrics: currentMetrics,
       selectedRanges: [],
     } as unknown as GridRenderState;
@@ -129,6 +170,23 @@ it('keeps the describe button out of the tab order', () => {
   expect(
     screen.getByRole('button', { name: 'Describe the grid contents' })
   ).toHaveAttribute('tabindex', '-1');
+});
+
+it('does not pass toggle clicks on to the grid canvas', async () => {
+  const onCanvasClick = jest.fn();
+  render(
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div onClick={onCanvasClick}>
+      <GridA11yFallback registerDrawListener={() => () => undefined} />
+    </div>
+  );
+
+  await describeContents();
+
+  expect(onCanvasClick).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('button', { name: 'Hide the grid contents' })
+  ).toBeInTheDocument();
 });
 
 it('renders the snapshot as a table of headers and cells', async () => {
@@ -202,10 +260,111 @@ it('stops describing the contents when toggled off', async () => {
   ).toHaveAttribute('aria-pressed', 'false');
 });
 
+it('describes the contents as they were drawn when the model changes before rendering', async () => {
+  let removedColumn: ModelIndex | null = null;
+  const model = new MockGridModel({ rowCount: 100, columnCount: 2 });
+  const textForCell = model.textForCell.bind(model);
+  jest.spyOn(model, 'textForCell').mockImplementation((column, row) => {
+    if (column === removedColumn) {
+      throw new Error(`Column ${column} was removed`);
+    }
+    return textForCell(column, row);
+  });
+  let drawListener: GridDrawListener | null = null;
+  render(
+    <GridA11yFallback
+      registerDrawListener={listener => {
+        drawListener = listener;
+        return () => {
+          drawListener = null;
+        };
+      }}
+    />
+  );
+  await describeContents();
+
+  act(() => {
+    drawListener?.({
+      model,
+      metrics: makeMetrics(),
+    } as unknown as GridRenderState);
+    // The grid draws again with new metrics once the model updates
+    removedColumn = 1;
+  });
+
+  expect(screen.getByText('1,0')).toBeInTheDocument();
+});
+
 it('describes nothing when the grid has not drawn yet', async () => {
   renderFallback({ metrics: null });
 
   await describeContents();
 
   expect(screen.queryByRole('table')).toBeNull();
+});
+
+it('numbers a single header row before the body rows', async () => {
+  renderFallback();
+
+  await describeContents();
+
+  const rows = within(screen.getByRole('table')).getAllByRole('row');
+  expect(rows.map(row => row.getAttribute('aria-rowindex'))).toEqual([
+    '1',
+    '2',
+    '3',
+  ]);
+  expect(screen.getByText('0', { selector: 'th' })).toHaveAttribute(
+    'data-grid-depth',
+    '0'
+  );
+});
+
+it('describes column header groups above the bottom level headers', async () => {
+  renderFallback({
+    model: new GroupedGridModel(),
+    metrics: makeMetrics({ columns: [0, 1, 2], columnHeaderMaxDepth: 3 }),
+  });
+
+  await describeContents();
+
+  const table = screen.getByRole('table');
+  expect(table).toHaveAttribute('aria-rowcount', '103');
+
+  const headerRows = within(table).getAllByRole('row').slice(0, 3);
+  expect(headerRows.map(row => row.getAttribute('aria-rowindex'))).toEqual([
+    '1',
+    '2',
+    '3',
+  ]);
+  // The bottom level headers stay last, as cells belong to them
+  expect(
+    within(headerRows[2])
+      .getAllByRole('columnheader')
+      .map(header => header.textContent)
+  ).toEqual(['0', '1', '2']);
+
+  const all = screen.getByText('All');
+  expect(all).toHaveAttribute('scope', 'col');
+  expect(all).toHaveAttribute('colspan', '3');
+  expect(all).toHaveAttribute('data-grid-header-group', 'All');
+  expect(all).toHaveAttribute('data-grid-depth', '2');
+  expect(all).toHaveAttribute('data-grid-column', '0');
+  expect(all).toHaveAttribute('data-grid-rect', '30,0,300,30');
+  // Groups are not bottom level headers, so must not be mistaken for them
+  expect(all).not.toHaveAttribute('data-grid-header');
+
+  // Column 0 has no group at depth 1, so an empty cell keeps `A` over its columns
+  const groupCells = headerRows[1].children;
+  expect(groupCells).toHaveLength(2);
+  expect(groupCells[0].tagName).toBe('TD');
+  expect(groupCells[0]).toHaveAttribute('colspan', '1');
+  expect(groupCells[1]).toHaveTextContent('A');
+  expect(groupCells[1]).toHaveAttribute('colspan', '2');
+  expect(groupCells[1]).toHaveAttribute('data-grid-rect', '130,30,200,30');
+
+  expect(screen.getByText('0,0').closest('tr')).toHaveAttribute(
+    'aria-rowindex',
+    '4'
+  );
 });

@@ -35,6 +35,10 @@ import {
 } from '@deephaven/grid';
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import {
+  createContainsFilterCondition,
+  createEndsWithFilterCondition,
+  createNotContainsFilterCondition,
+  createStartsWithFilterCondition,
   TableColumnFormatter,
   DateTimeColumnFormatter,
   TableUtils,
@@ -59,7 +63,7 @@ import {
   IntegerFormatContextMenu,
   TextAlignmentFormatContextMenu,
 } from '../format-context-menus';
-import './IrisGridContextMenuHandler.scss';
+import './IrisGridContextMenuHandler.css';
 import SHORTCUTS from '../IrisGridShortcuts';
 import type IrisGrid from '../IrisGrid';
 import {
@@ -1331,15 +1335,11 @@ class IrisGridContextMenuHandler extends GridMouseHandler {
           columnIndex,
           IrisGridContextMenuHandler.getQuickFilterCondition(
             filter,
-            column
-              .filter()
-              .isNull()
-              .not()
-              .and(
-                filterValues
-                  .map(filterValue => column.filter().contains(filterValue))
-                  .reduce((prev, curr) => prev.or(curr))
-              ),
+            values
+              .map(value =>
+                createContainsFilterCondition(dh, column, value, false)
+              )
+              .reduce((prev, curr) => prev.or(curr)),
             operator
           ),
           IrisGridContextMenuHandler.getQuickFilterText(
@@ -1360,16 +1360,11 @@ class IrisGridContextMenuHandler extends GridMouseHandler {
           columnIndex,
           IrisGridContextMenuHandler.getQuickFilterCondition(
             filter,
-            column
-              .filter()
-              .isNull()
-              .or(
-                filterValues
-                  .map(filterValue =>
-                    column.filter().contains(filterValue).not()
-                  )
-                  .reduce((prev, curr) => prev.and(curr))
-              ),
+            values
+              .map(value =>
+                createNotContainsFilterCondition(dh, column, value, false)
+              )
+              .reduce((prev, curr) => prev.and(curr)),
             operator
           ),
           IrisGridContextMenuHandler.getQuickFilterText(
@@ -1390,17 +1385,11 @@ class IrisGridContextMenuHandler extends GridMouseHandler {
           columnIndex,
           IrisGridContextMenuHandler.getQuickFilterCondition(
             filter,
-            column
-              .filter()
-              .isNull()
-              .not()
-              .and(
-                filterValues
-                  .map(filterValue =>
-                    column.filter().invoke('startsWith', filterValue)
-                  )
-                  .reduce((prev, curr) => prev.or(curr))
-              ),
+            values
+              .map(value =>
+                createStartsWithFilterCondition(dh, column, value, false)
+              )
+              .reduce((prev, curr) => prev.or(curr)),
             operator
           ),
           IrisGridContextMenuHandler.getQuickFilterText(
@@ -1421,17 +1410,11 @@ class IrisGridContextMenuHandler extends GridMouseHandler {
           columnIndex,
           IrisGridContextMenuHandler.getQuickFilterCondition(
             filter,
-            column
-              .filter()
-              .isNull()
-              .not()
-              .and(
-                filterValues
-                  .map(filterValue =>
-                    column.filter().invoke('endsWith', filterValue)
-                  )
-                  .reduce((prev, curr) => prev.or(curr))
-              ),
+            values
+              .map(value =>
+                createEndsWithFilterCondition(dh, column, value, false)
+              )
+              .reduce((prev, curr) => prev.or(curr)),
             operator
           ),
           IrisGridContextMenuHandler.getQuickFilterText(

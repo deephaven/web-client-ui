@@ -3,6 +3,85 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.0.0-beta.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v2.0.0-beta.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+- Styles are plain CSS. `@deephaven/components` no longer
+  ships Sass (`scss/`) or depends on `bootstrap`: import
+  `@deephaven/components/styles/BaseStyleSheet.css` and use the `--dh-*`
+  CSS custom properties instead of Sass variables and mixins. Bootstrap
+  classes Deephaven doesn't use are removed. The `css/` build outputs of
+  `@deephaven/components` and `@deephaven/golden-layout` are removed;
+  golden-layout's stylesheets are in `styles/`.
+  `@deephaven/stylelint-config` no longer lints SCSS and requires
+  stylelint 17. `@deephaven/babel-preset` no longer handles `.scss`
+  imports.
+
+  [DH-24131]: https://deephaven.atlassian.net/browse/DH-24131?atlOrigin=eyJpIjoiNWRkNTljNzYxNjVmNDY3MDlhMDU5Y2ZhYzA5YTRkZjUiLCJwIjoiZ2l0aHViLWNvbS1KU1cifQ
+
+  ***
+
+### Features
+
+- DH-24131: Migrate styles from Sass to plain CSS ([#2780](https://github.com/deephaven/web-client-ui/issues/2780)) ([2adfff7](https://github.com/deephaven/web-client-ui/commit/2adfff7c99b0c84c9a7f8e78acccdb992bc46dad)), references [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#1680](https://github.com/deephaven/web-client-ui/issues/1680) [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#2774](https://github.com/deephaven/web-client-ui/issues/2774)
+
+### Bug Fixes
+
+- DH-24614: Close grid model when GridWidgetPlugin unmounts ([#2878](https://github.com/deephaven/web-client-ui/issues/2878)) ([fd17e03](https://github.com/deephaven/web-client-ui/commit/fd17e035186fdd75e394ca94c023b2b95772faa6)), references [deephaven/deephaven-plugins#1465](https://github.com/deephaven/deephaven-plugins/issues/1465) [deephaven/deephaven-plugins#1465](https://github.com/deephaven/deephaven-plugins/issues/1465)
+
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Features
+
+- DH-24331: Omit default values from dehydrated layouts and grid state ([#2820](https://github.com/deephaven/web-client-ui/issues/2820)) ([d9bcd84](https://github.com/deephaven/web-client-ui/commit/d9bcd84161dd6a9cae185a0e73854d643bd7b00e))
+
+### Bug Fixes
+
+- DH-24481: Save pending panel state when a dashboard is closed ([#2858](https://github.com/deephaven/web-client-ui/issues/2858)) ([f239e9b](https://github.com/deephaven/web-client-ui/commit/f239e9b18246ef66b5287a9521b47314d7dd11e2)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+- DH-24607: Fix IrisGridPanel hydration test fails from a leftover debounce timer ([#2866](https://github.com/deephaven/web-client-ui/issues/2866)) ([9154c22](https://github.com/deephaven/web-client-ui/commit/9154c221759f7a53b981c2e2cbe7204dd6d4c7f0))
+- Stop render loop when an Advanced Settings toggle is rebased ([#2852](https://github.com/deephaven/web-client-ui/issues/2852)) ([705afbd](https://github.com/deephaven/web-client-ui/commit/705afbd99a7eb7d5ef9ca28d2a733cc6705d1db9)), closes [#2787](https://github.com/deephaven/web-client-ui/issues/2787), references [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185) [#185](https://github.com/deephaven/web-client-ui/issues/185)
+
+## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
+
+### Bug Fixes
+
+- DH-24324: Move model transform after custom columns in the model queue ([#2821](https://github.com/deephaven/web-client-ui/issues/2821)) ([ba00829](https://github.com/deephaven/web-client-ui/commit/ba008292e9ee6c6b09c491ef705e29d316f787d0))
+
+## [1.34.2](https://github.com/deephaven/web-client-ui/compare/v1.34.1...v1.34.2) (2026-11-20)
+
+**Note:** Version bump only for package @deephaven/dashboard-core-plugins
+
+## [1.34.1](https://github.com/deephaven/web-client-ui/compare/v1.34.0...v1.34.1) (2026-11-19)
+
+**Note:** Version bump only for package @deephaven/dashboard-core-plugins
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+### Bug Fixes
+
+- Keep loaded notebook content when panel state save is batched with load ([#2805](https://github.com/deephaven/web-client-ui/issues/2805)) ([ebfc048](https://github.com/deephaven/web-client-ui/commit/ebfc048b10f925b348d399be41b26503bfcce095)), closes [#2798](https://github.com/deephaven/web-client-ui/issues/2798)
+
+## [1.33.2](https://github.com/deephaven/web-client-ui/compare/v1.33.1...v1.33.2) (2026-11-12)
+
+### Bug Fixes
+
+- DH-24300: Fix custom columns breaks Javascript table plugin ([#2814](https://github.com/deephaven/web-client-ui/issues/2814)) ([0bab596](https://github.com/deephaven/web-client-ui/commit/0bab596c9c60a0613f1e6cfcd349203960fe85bb))
+
+## [1.33.1](https://github.com/deephaven/web-client-ui/compare/v1.33.0...v1.33.1) (2026-11-04)
+
+**Note:** Version bump only for package @deephaven/dashboard-core-plugins
+
+## [1.33.0](https://github.com/deephaven/web-client-ui/compare/v1.32.0...v1.33.0) (2026-10-28)
+
+### Features
+
+- DH-24072: Allow for grid scaling ([#2774](https://github.com/deephaven/web-client-ui/issues/2774)) ([894356f](https://github.com/deephaven/web-client-ui/commit/894356f89ce5e1a6832234981124d32c81bbc558))
+
+## [1.32.0](https://github.com/deephaven/web-client-ui/compare/v1.31.0...v1.32.0) (2026-10-19)
+
+**Note:** Version bump only for package @deephaven/dashboard-core-plugins
+
 ## [1.31.0](https://github.com/deephaven/web-client-ui/compare/v1.30.1...v1.31.0) (2026-10-07)
 
 ### ⚠ BREAKING CHANGES

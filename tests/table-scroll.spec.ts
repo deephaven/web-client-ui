@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { expectCellText, getVisibleRows } from '@deephaven/playwright-grid';
 import {
   waitForLoadingDone,
   openTableOption,
@@ -6,7 +7,51 @@ import {
   gotoPage,
   pasteInMonaco,
   generateId,
+  getGrid,
+  expectGridRowCount,
+  getColumnBackgroundColors,
+  expectHighlightedRows,
 } from './utils';
+
+/**
+ * Get the background of every row in a table, assuming the rows alternate between
+ * two stripes, so rows that are scrolled out of view now can be compared later
+ * @param grid Grid scrolled to the top
+ * @param column Column to read
+ * @param rowCount Number of rows in the table
+ * @returns The colours, keyed by row
+ */
+async function getStripedBaseline(
+  grid: Locator,
+  column: string,
+  rowCount: number
+): Promise<Map<number, string>> {
+  const colors = await getColumnBackgroundColors(grid, column);
+  return new Map(
+    Array.from({ length: rowCount }, (_, row) => [
+      row,
+      colors.get(row % 2) ?? '',
+    ])
+  );
+}
+
+/**
+ * Wait for the grid to be scrolled to the bottom of the table
+ * @param grid Grid to check
+ * @param column Column to read, which must hold the row index
+ * @param rowCount Number of rows in the table
+ */
+async function expectScrolledToBottom(
+  grid: Locator,
+  column: string,
+  rowCount: number
+): Promise<void> {
+  await expectGridRowCount(grid, rowCount);
+  await expect
+    .poll(async () => (await getVisibleRows(grid)).at(-1))
+    .toBe(rowCount - 1);
+  await expectCellText(grid, column, rowCount - 1, `${rowCount - 1}`);
+}
 
 // Scroll the table by scrolling the mouse wheel, whilst moving the mouse up and down to test hovering functionality
 async function scrollTableWhileMovingMouse(page: Page) {
@@ -58,33 +103,45 @@ test('scroll with keyboard shortcuts', async ({ page }) => {
   // Use simple_table for its scrollable number of rows
   await openTable(page, 'simple_table');
 
+  const grid = getGrid(page);
+  const baseline = await getStripedBaseline(grid, 'x', 100);
+
+  // Select row 2. Move the mouse away so only the selection is highlighted, not the hovered row
   const gridCanvas = page.locator('.iris-grid .grid-wrapper');
   await gridCanvas.click({ position: { x: 10, y: 80 } });
   await waitForLoadingDone(page);
+  await page.mouse.move(0, 0);
+  await expectHighlightedRows(grid, 'x', baseline, [2]);
 
   // Down
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectHighlightedRows(grid, 'x', baseline, [3]);
 
   // Up
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectHighlightedRows(grid, 'x', baseline, [2]);
 
-  // Page Down
+  // Page Down moves the selection and the viewport down a page
   await page.keyboard.press('PageDown');
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectHighlightedRows(grid, 'x', baseline, [19]);
+  expect((await getVisibleRows(grid))[0]).toBe(17);
+  await expectCellText(grid, 'x', 19, '19');
 
   // Page Up
   await page.keyboard.press('PageUp');
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectHighlightedRows(grid, 'x', baseline, [2]);
+  expect((await getVisibleRows(grid))[0]).toBe(0);
 
   // End
   await page.keyboard.press('ControlOrMeta+ArrowDown');
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectHighlightedRows(grid, 'x', baseline, [99]);
+  await expectScrolledToBottom(grid, 'x', 100);
 
   // Home
   await page.keyboard.press('ControlOrMeta+ArrowUp');
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectHighlightedRows(grid, 'x', baseline, [0]);
+  expect((await getVisibleRows(grid))[0]).toBe(0);
+  await expectCellText(grid, 'x', 0, '0');
 });
 
 test('scroll while moving mouse over rows', async ({ page }) => {
@@ -151,19 +208,17 @@ test('stuck to bottom scroll growing table', async ({ page }) => {
   await openButton.click();
   await waitForLoadingDone(page);
 
+  const grid = getGrid(page);
   const gridCanvas = page.locator('.iris-grid .grid-wrapper');
   await gridCanvas.click({ position: { x: 10, y: 80 } });
   // Scroll to end of table to get stuck at bottom
   await page.mouse.wheel(0, 1000);
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectScrolledToBottom(grid, 'X', 50);
 
-  // Add more rows to the table and take another screenshot
+  // Add more rows to the table, which should stay scrolled to the bottom
   await pasteInMonaco(consoleInput, `${growFunction}()`);
   await page.keyboard.press('Enter');
-
-  // No reliable way to know when the added rows have loaded, so just wait
-  await page.waitForTimeout(2000);
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectScrolledToBottom(grid, 'X', 70);
 });
 
 test('stuck to bottom scroll shrinking and growing table', async ({ page }) => {
@@ -186,27 +241,22 @@ test('stuck to bottom scroll shrinking and growing table', async ({ page }) => {
   await openButton.click();
   await waitForLoadingDone(page);
 
+  const grid = getGrid(page);
   const gridCanvas = page.locator('.iris-grid .grid-wrapper');
   await gridCanvas.click({ position: { x: 10, y: 80 } });
   // Scroll to end of table to get stuck at bottom
   await page.mouse.wheel(0, 1000);
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectScrolledToBottom(grid, 'X', 50);
 
-  // Shrink the table and take another screenshot
+  // Shrink the table, which should stay scrolled to the bottom
   await pasteInMonaco(consoleInput, `${shrinkFunction}()`);
   await page.keyboard.press('Enter');
+  await expectScrolledToBottom(grid, 'X', 30);
 
-  // No reliable way to know when the removed rows have loaded, so just wait
-  await page.waitForTimeout(2000);
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
-
-  // Add more rows to the table and take another screenshot
+  // Add more rows to the table, which should stay scrolled to the bottom
   await pasteInMonaco(consoleInput, `${growFunction}()`);
   await page.keyboard.press('Enter');
-
-  // No reliable way to know when the added rows have loaded, so just wait
-  await page.waitForTimeout(2000);
-  await expect(page.locator('.iris-grid-column')).toHaveScreenshot();
+  await expectScrolledToBottom(grid, 'X', 70);
 });
 
 test('html element has overscroll-behavior-x none to prevent browser back navigation', async ({
@@ -219,7 +269,9 @@ test('html element has overscroll-behavior-x none to prevent browser back naviga
   await waitForLoadingDone(page);
 
   const htmlOverscrollX = await page.evaluate(() =>
-    window.getComputedStyle(document.documentElement).getPropertyValue('overscroll-behavior-x')
+    window
+      .getComputedStyle(document.documentElement)
+      .getPropertyValue('overscroll-behavior-x')
   );
   expect(htmlOverscrollX).toBe('none');
 });

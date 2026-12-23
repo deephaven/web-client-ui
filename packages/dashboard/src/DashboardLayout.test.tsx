@@ -1,16 +1,22 @@
 import React, { useEffect, useState } from 'react';
+import deepEqual from 'fast-deep-equal';
 import { flushSync } from 'react-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { ApiContext } from '@deephaven/jsapi-bootstrap';
-import { type LayoutManager } from '@deephaven/golden-layout';
+import { type LayoutManager, type Settings } from '@deephaven/golden-layout';
 import Dashboard from './Dashboard';
 import { type DashboardLayoutConfig } from './DashboardLayout';
-import { useDashboardPanel } from './layout';
+import { LayoutUtils, useDashboardPanel } from './layout';
+import {
+  LAYOUT_ITEM_DEFAULTS,
+  REACT_COMPONENT_ITEM_DEFAULTS,
+} from './layout/LayoutUtils';
 import {
   assertIsDashboardPluginProps,
   type DashboardPluginComponentProps,
 } from './DashboardPlugin';
 import PanelEvent from './PanelEvent';
+import usePersistentState from './usePersistentState';
 
 const mockDispatch = jest.fn();
 jest.mock('react-redux', () => ({
@@ -113,6 +119,56 @@ const waitRAF = () =>
         requestAnimationFrame(() => resolve());
       })
   );
+
+/**
+ * Golden-layout emits `stateChanged` on the next animation frame. Queues the
+ * frames, with fake timers, so a test runs them when it chooses.
+ * @returns A function that runs the queued frames
+ */
+function mockAnimationFrames(): { runFrame: () => void } {
+  let frames = new Map<number, FrameRequestCallback>();
+  let nextFrameId = 1;
+  let requestFrameSpy: jest.SpyInstance;
+  let cancelFrameSpy: jest.SpyInstance;
+
+  function runFrame() {
+    const due = [...frames.values()];
+    frames.clear();
+    act(() => {
+      due.forEach(callback => callback(performance.now()));
+    });
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: 0,
+      doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
+    });
+    frames = new Map();
+    nextFrameId = 1;
+    requestFrameSpy = jest
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation(callback => {
+        const id = nextFrameId;
+        nextFrameId += 1;
+        frames.set(id, callback);
+        return id;
+      });
+    cancelFrameSpy = jest
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation(id => {
+        frames.delete(id);
+      });
+  });
+
+  afterEach(() => {
+    requestFrameSpy.mockRestore();
+    cancelFrameSpy.mockRestore();
+    jest.useRealTimers();
+  });
+
+  return { runFrame };
+}
 
 beforeEach(() => {
   mountCounts.clear();
@@ -263,49 +319,9 @@ describe('replacing a layout with a pending save', () => {
     },
   ];
 
-  // Golden-layout emits `stateChanged` on the next animation frame. Frames
-  // are queued and run on request so the tests control whether the throttle
+  // Frames are run on request so the tests control whether the throttle
   // deadline or the replacement's `stateChanged` lands first.
-  let frames = new Map<number, FrameRequestCallback>();
-  let nextFrameId = 1;
-  let requestFrameSpy: jest.SpyInstance;
-  let cancelFrameSpy: jest.SpyInstance;
-
-  function runFrame() {
-    const due = [...frames.values()];
-    frames.clear();
-    act(() => {
-      due.forEach(callback => callback(performance.now()));
-    });
-  }
-
-  beforeEach(() => {
-    jest.useFakeTimers({
-      now: 0,
-      doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
-    });
-    frames = new Map();
-    nextFrameId = 1;
-    requestFrameSpy = jest
-      .spyOn(window, 'requestAnimationFrame')
-      .mockImplementation(callback => {
-        const id = nextFrameId;
-        nextFrameId += 1;
-        frames.set(id, callback);
-        return id;
-      });
-    cancelFrameSpy = jest
-      .spyOn(window, 'cancelAnimationFrame')
-      .mockImplementation(id => {
-        frames.delete(id);
-      });
-  });
-
-  afterEach(() => {
-    requestFrameSpy.mockRestore();
-    cancelFrameSpy.mockRestore();
-    jest.useRealTimers();
-  });
+  const { runFrame } = mockAnimationFrames();
 
   /**
    * Renders layout `a`, queues a throttled save describing it, then replaces
@@ -372,11 +388,405 @@ describe('replacing a layout with a pending save', () => {
     expect(savedTitles()).toEqual(['b']);
   });
 
-  it('does not save the replaced layout when unmounting flushes the save', () => {
+  it('saves the replacing layout, not the replaced one, when unmounting flushes the save', () => {
     const { savedTitles, unmount } = renderAndReplaceLayout();
 
     unmount();
 
-    expect(savedTitles()).toEqual([]);
+    expect(savedTitles()).toEqual(['b']);
+  });
+});
+
+/**
+ * `dehydrateLayoutConfig` omits values equal to golden-layout's defaults and
+ * relies on golden-layout to fill them back in when a layout is loaded. These
+ * tests load layouts into a real golden-layout, so they also guard that
+ * behavior: if golden-layout changes how it fills in a missing value, a saved
+ * layout no longer saves the same way when loaded again.
+ *
+ * The layout covers each omitted key with both its default value and a
+ * non-default value.
+ */
+describe('saved layout default values', () => {
+  const makePanel = (name: string) => ({
+    type: 'react-component' as const,
+    component: TestPanel.displayName,
+    props: { metadata: { type: 'test', name } },
+    title: name,
+  });
+
+  const initialLayoutConfig: DashboardLayoutConfig = [
+    {
+      type: 'column',
+      content: [
+        {
+          // Active tab is the first tab, the default
+          type: 'stack',
+          height: 50,
+          content: [makePanel('a'), makePanel('b')],
+        },
+        {
+          type: 'row',
+          content: [
+            {
+              // Active tab is not the first tab
+              type: 'stack',
+              width: 40,
+              activeItemIndex: 1,
+              content: [
+                makePanel('c'),
+                { ...makePanel('e'), isClosable: false },
+              ],
+            },
+            {
+              type: 'stack',
+              width: 60,
+              content: [
+                makePanel('d'),
+                // No props, which dehydrates to `props: {}`
+                {
+                  type: 'react-component',
+                  component: TestPanel.displayName,
+                  title: 'no-props',
+                },
+              ],
+            },
+            // No tabs, so golden-layout never sets activeItemIndex
+            { type: 'stack', width: 0, content: [] },
+          ],
+        },
+      ],
+    },
+  ];
+
+  type Item = Record<string, unknown> & { type: string; content?: Item[] };
+
+  function getDefaults(item: Item): Record<string, unknown> {
+    const isComponent =
+      item.type === 'react-component' || item.type === 'component';
+    return {
+      ...(isComponent ? {} : LAYOUT_ITEM_DEFAULTS),
+      ...(item.type === 'react-component'
+        ? { ...REACT_COMPONENT_ITEM_DEFAULTS, props: {} }
+        : {}),
+      ...(item.type === 'stack' && (item.content?.length ?? 0) > 0
+        ? { activeItemIndex: 0 }
+        : {}),
+    };
+  }
+
+  /** Paths of every item key whose value equals its default */
+  function findDefaultValues(items: Item[], path = ''): string[] {
+    return items.flatMap((item, i) => {
+      const itemPath = `${path}[${i}]`;
+      const defaults = getDefaults(item);
+      return [
+        ...Object.keys(defaults)
+          .filter(key => deepEqual(item[key], defaults[key]))
+          .map(key => `${itemPath}.${key}`),
+        ...findDefaultValues(item.content ?? [], `${itemPath}.content`),
+      ];
+    });
+  }
+
+  /** Add every default value, as layouts were saved before defaults were omitted */
+  function addDefaultValues(items: Item[]): Item[] {
+    return items.map(item => ({
+      ...getDefaults(item),
+      ...item,
+      ...(item.content != null
+        ? { content: addDefaultValues(item.content) }
+        : {}),
+    }));
+  }
+
+  /**
+   * Loads a layout into golden-layout and returns the first dehydrated layout
+   * it saves, i.e. what is compared with the stored layout after loading
+   */
+  async function loadAndGetSavedLayout(
+    layoutConfig: DashboardLayoutConfig,
+    layoutSettings?: Partial<Settings>
+  ): Promise<DashboardLayoutConfig> {
+    const onLayoutConfigChange = jest.fn<void, [DashboardLayoutConfig]>();
+    const { unmount } = render(
+      <ApiContext.Provider value={dh}>
+        <Dashboard
+          layoutConfig={layoutConfig}
+          layoutSettings={layoutSettings}
+          onLayoutConfigChange={onLayoutConfigChange}
+        >
+          <TestPlugin />
+        </Dashboard>
+      </ApiContext.Provider>
+    );
+    await waitFor(() => expect(onLayoutConfigChange).toHaveBeenCalled());
+    const [[savedLayoutConfig]] = onLayoutConfigChange.mock.calls;
+    unmount();
+    return savedLayoutConfig;
+  }
+
+  it('saves the layout without default values', async () => {
+    const savedLayoutConfig = await loadAndGetSavedLayout(initialLayoutConfig);
+    expect(findDefaultValues(savedLayoutConfig as Item[])).toEqual([]);
+  });
+
+  it('keeps values that differ from the defaults', async () => {
+    const savedLayoutConfig = await loadAndGetSavedLayout(initialLayoutConfig);
+    const [, row] = (savedLayoutConfig[0] as Item).content ?? [];
+    const [stackWithClosedTab, , emptyStack] = row.content ?? [];
+    expect(stackWithClosedTab.activeItemIndex).toBe(1);
+    expect(stackWithClosedTab.content?.[1].isClosable).toBe(false);
+    // golden-layout saves an empty stack without `content`
+    expect(emptyStack).toEqual({
+      type: 'stack',
+      id: expect.any(String),
+      width: 0,
+    });
+  });
+
+  it('saves the same layout when a saved layout is loaded again', async () => {
+    const savedLayoutConfig = await loadAndGetSavedLayout(initialLayoutConfig);
+    const savedLayoutConfigCopy = LayoutUtils.cloneLayout(savedLayoutConfig);
+    const reloadedLayoutConfig = await loadAndGetSavedLayout(savedLayoutConfig);
+    // Loading must not add golden-layout's defaults to the stored layout
+    expect(savedLayoutConfig).toEqual(savedLayoutConfigCopy);
+    expect(LayoutUtils.isEqual(reloadedLayoutConfig, savedLayoutConfig)).toBe(
+      true
+    );
+  });
+
+  it('saves a layout stored with default values without them', async () => {
+    const savedLayoutConfig = await loadAndGetSavedLayout(initialLayoutConfig);
+    const olderLayoutConfig = addDefaultValues(
+      savedLayoutConfig as Item[]
+    ) as DashboardLayoutConfig;
+    expect(findDefaultValues(olderLayoutConfig as Item[])).not.toEqual([]);
+
+    const reloadedLayoutConfig = await loadAndGetSavedLayout(olderLayoutConfig);
+    expect(LayoutUtils.isEqual(reloadedLayoutConfig, savedLayoutConfig)).toBe(
+      true
+    );
+  });
+
+  it('keeps component values that differ from the configured component defaults', async () => {
+    const layoutSettings = { defaultComponentConfig: { isClosable: false } };
+    const layoutConfig: DashboardLayoutConfig = [
+      {
+        type: 'stack',
+        content: [{ ...makePanel('a'), isClosable: true }, makePanel('b')],
+      },
+    ];
+    const savedLayoutConfig = await loadAndGetSavedLayout(
+      layoutConfig,
+      layoutSettings
+    );
+    const reloadedLayoutConfig = await loadAndGetSavedLayout(
+      savedLayoutConfig,
+      layoutSettings
+    );
+    const [closable, notClosable] =
+      (reloadedLayoutConfig[0] as Item).content ?? [];
+    expect(closable.isClosable).toBe(true);
+    expect(notClosable.isClosable).toBe(false);
+    expect(LayoutUtils.isEqual(reloadedLayoutConfig, savedLayoutConfig)).toBe(
+      true
+    );
+  });
+
+  it('does not apply a configured default component state to a reloaded panel', async () => {
+    const layoutSettings = {
+      defaultComponentConfig: { componentState: { panelState: { foo: 'x' } } },
+    };
+    // Saved panels omit `componentState: null`; loading must not fill it in
+    const layoutConfig: DashboardLayoutConfig = [
+      { type: 'stack', content: [makePanel('a')] },
+    ];
+    const savedLayoutConfig = await loadAndGetSavedLayout(
+      [
+        {
+          type: 'stack',
+          content: [{ ...makePanel('a'), componentState: null }],
+        },
+      ],
+      layoutSettings
+    );
+    expect(JSON.stringify(savedLayoutConfig)).not.toContain('foo');
+
+    const reloadedLayoutConfig = await loadAndGetSavedLayout(
+      layoutConfig,
+      layoutSettings
+    );
+    expect(JSON.stringify(reloadedLayoutConfig)).not.toContain('foo');
+  });
+});
+
+describe('closing a dashboard with a pending panel state', () => {
+  const { runFrame } = mockAnimationFrames();
+
+  /**
+   * Saves its panel state the way class panels do, by setting `panelState`
+   * in its React state, which golden-layout reads. Like a debounced save, a
+   * pending state is saved when the panel unmounts.
+   */
+  class StatefulTestPanel extends React.PureComponent<
+    Record<string, unknown>,
+    { panelState?: unknown }
+  > {
+    static displayName = 'StatefulTestPanel';
+
+    static instance: StatefulTestPanel | null = null;
+
+    constructor(props: Record<string, unknown>) {
+      super(props);
+      this.state = {};
+      StatefulTestPanel.instance = this;
+    }
+
+    componentWillUnmount(): void {
+      const { pendingPanelState } = this;
+      if (pendingPanelState !== undefined) {
+        // Like NotebookPanel, which saves with an updater function
+        // eslint-disable-next-line react/no-unused-state
+        this.setState(() => ({ panelState: pendingPanelState }));
+      }
+    }
+
+    pendingPanelState: unknown;
+
+    render(): JSX.Element {
+      return <div />;
+    }
+  }
+
+  let setFunctionalPanelState: ((state: string) => void) | null = null;
+
+  /** Saves its state the way functional panels do, with usePersistentState */
+  function FunctionalTestPanel() {
+    const [state, setState] = usePersistentState('initial', {
+      type: 'FunctionalTestPanel',
+      version: 1,
+    });
+    setFunctionalPanelState = setState;
+    return <div>{state}</div>;
+  }
+  FunctionalTestPanel.displayName = 'FunctionalTestPanel';
+
+  function StatefulTestPlugin(props: Partial<DashboardPluginComponentProps>) {
+    assertIsDashboardPluginProps(props);
+    useDashboardPanel({
+      componentName: StatefulTestPanel.displayName,
+      component: StatefulTestPanel,
+      supportedTypes: ['stateful'],
+      dashboardProps: props,
+    });
+    useDashboardPanel({
+      componentName: FunctionalTestPanel.displayName,
+      component: FunctionalTestPanel,
+      supportedTypes: ['functional'],
+      dashboardProps: props,
+    });
+    return null;
+  }
+
+  function renderDashboard(component = 'StatefulTestPanel', type = 'stateful') {
+    const onLayoutConfigChange = jest.fn<void, [DashboardLayoutConfig]>();
+    const { unmount } = render(
+      <ApiContext.Provider value={dh}>
+        <Dashboard
+          layoutConfig={[
+            {
+              type: 'stack',
+              content: [
+                {
+                  id: 'panel',
+                  type: 'react-component',
+                  component,
+                  props: { metadata: { type } },
+                  title: type,
+                },
+              ],
+            },
+          ]}
+          onLayoutConfigChange={onLayoutConfigChange}
+        >
+          <StatefulTestPlugin />
+        </Dashboard>
+      </ApiContext.Provider>
+    );
+    runFrame();
+    expect(onLayoutConfigChange).toHaveBeenCalled();
+    onLayoutConfigChange.mockClear();
+
+    const savedPanelStates = () =>
+      onLayoutConfigChange.mock.calls.map(([config]) =>
+        LayoutUtils.getPanelComponentState(config[0].content![0])
+      );
+    const savedPersistedStates = () =>
+      onLayoutConfigChange.mock.calls.map(
+        ([config]) =>
+          (
+            config[0].content![0] as {
+              persistedState?: [string, { state: unknown }][];
+            }
+          ).persistedState?.map(([, { state }]) => state)
+      );
+    return { savedPanelStates, savedPersistedStates, unmount };
+  }
+
+  it('saves a panel state whose stateChanged is still pending', () => {
+    const { savedPanelStates, unmount } = renderDashboard();
+
+    act(() => {
+      // eslint-disable-next-line react/no-unused-state
+      StatefulTestPanel.instance!.setState({ panelState: 'pending' });
+    });
+    unmount();
+
+    expect(savedPanelStates()).toEqual(['pending']);
+  });
+
+  it('saves a panel state the panel sets when it unmounts', () => {
+    const { savedPanelStates, unmount } = renderDashboard();
+
+    StatefulTestPanel.instance!.pendingPanelState = 'unmounting';
+    unmount();
+
+    expect(savedPanelStates()).toEqual(['unmounting']);
+  });
+
+  it('saves a functional panel state whose stateChanged is still pending', () => {
+    const { savedPersistedStates, unmount } = renderDashboard(
+      FunctionalTestPanel.displayName,
+      'functional'
+    );
+
+    act(() => {
+      setFunctionalPanelState!('pending');
+    });
+    unmount();
+
+    expect(savedPersistedStates()).toEqual([['pending']]);
+  });
+
+  it('keeps a functional panel state when the panel unmounts', () => {
+    const { savedPersistedStates, unmount } = renderDashboard(
+      FunctionalTestPanel.displayName,
+      'functional'
+    );
+
+    act(() => {
+      setFunctionalPanelState!('saved');
+    });
+    runFrame();
+    // Saves on the throttle's trailing edge
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(savedPersistedStates()).toEqual([['saved']]);
+    unmount();
+
+    // Unmounting doesn't save the panel without its state
+    expect(savedPersistedStates()).toEqual([['saved']]);
   });
 });

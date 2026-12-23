@@ -3,6 +3,59 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.0.0-beta.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v2.0.0-beta.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+- Styles are plain CSS. `@deephaven/components` no longer
+  ships Sass (`scss/`) or depends on `bootstrap`: import
+  `@deephaven/components/styles/BaseStyleSheet.css` and use the `--dh-*`
+  CSS custom properties instead of Sass variables and mixins. Bootstrap
+  classes Deephaven doesn't use are removed. The `css/` build outputs of
+  `@deephaven/components` and `@deephaven/golden-layout` are removed;
+  golden-layout's stylesheets are in `styles/`.
+  `@deephaven/stylelint-config` no longer lints SCSS and requires
+  stylelint 17. `@deephaven/babel-preset` no longer handles `.scss`
+  imports.
+
+  [DH-24131]: https://deephaven.atlassian.net/browse/DH-24131?atlOrigin=eyJpIjoiNWRkNTljNzYxNjVmNDY3MDlhMDU5Y2ZhYzA5YTRkZjUiLCJwIjoiZ2l0aHViLWNvbS1KU1cifQ
+
+  ***
+
+### Features
+
+- DH-24131: Migrate styles from Sass to plain CSS ([#2780](https://github.com/deephaven/web-client-ui/issues/2780)) ([2adfff7](https://github.com/deephaven/web-client-ui/commit/2adfff7c99b0c84c9a7f8e78acccdb992bc46dad)), references [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#1680](https://github.com/deephaven/web-client-ui/issues/1680) [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#2774](https://github.com/deephaven/web-client-ui/issues/2774)
+- DH-24423: Add persisted state filters to remove unclaimed state ([#2872](https://github.com/deephaven/web-client-ui/issues/2872)) ([58f1462](https://github.com/deephaven/web-client-ui/commit/58f14625c54d0085fd99c28fe68d442e88de6240))
+
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Features
+
+- DH-24331: Omit default values from dehydrated layouts and grid state ([#2820](https://github.com/deephaven/web-client-ui/issues/2820)) ([d9bcd84](https://github.com/deephaven/web-client-ui/commit/d9bcd84161dd6a9cae185a0e73854d643bd7b00e))
+- DH-24424: Store persisted panel state keys relative to their panel ([#2863](https://github.com/deephaven/web-client-ui/issues/2863)) ([d36a055](https://github.com/deephaven/web-client-ui/commit/d36a0557b9aadda4a64776bcc5658d8abb3f2b99))
+
+### Bug Fixes
+
+- DH-24481: Save pending panel state when a dashboard is closed ([#2858](https://github.com/deephaven/web-client-ui/issues/2858)) ([f239e9b](https://github.com/deephaven/web-client-ui/commit/f239e9b18246ef66b5287a9521b47314d7dd11e2)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+
+## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
+
+### Bug Fixes
+
+- DH-24418: PersistentStateProvider should not persist undefined panel state ([#2830](https://github.com/deephaven/web-client-ui/issues/2830)) ([0691a04](https://github.com/deephaven/web-client-ui/commit/0691a044323d7a45b7789cb1f36ca20b70dc159f))
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+**Note:** Version bump only for package @deephaven/dashboard
+
+## [1.33.0](https://github.com/deephaven/web-client-ui/compare/v1.32.0...v1.33.0) (2026-10-28)
+
+**Note:** Version bump only for package @deephaven/dashboard
+
+## [1.32.0](https://github.com/deephaven/web-client-ui/compare/v1.31.0...v1.32.0) (2026-10-19)
+
+**Note:** Version bump only for package @deephaven/dashboard
+
 ## [1.30.0](https://github.com/deephaven/web-client-ui/compare/v1.29.1...v1.30.0) (2026-09-25)
 
 **Note:** Version bump only for package @deephaven/dashboard

@@ -4,11 +4,37 @@ import CellRenderer from './CellRenderer';
 import { isExpandableGridModel } from './ExpandableGridModel';
 import { type VisibleIndex } from './GridMetrics';
 import { type GridRenderState } from './GridRendererTypes';
+import { type GridFont } from './GridTheme';
 import GridUtils, { type TokenBox, type Token } from './GridUtils';
 import memoizeClear from './memoizeClear';
 import type TokenBoxCellRenderer from './TokenBoxCellRenderer';
 
+const NON_WHITESPACE_REGEX = /\S/;
+
 class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
+  /**
+   * Longest text to check for being only whitespace before drawing.
+   * Longer text is drawn normally, as truncation only reads the characters that fit.
+   */
+  static MAX_WHITESPACE_CHECK_LENGTH = 256;
+
+  /**
+   * Get the font to draw the text of a cell in.
+   * Override this to draw some cells in a different font, rather than setting `context.font`.
+   * The renderer doesn't read `context.font` for each cell, as that is slow.
+   * @param state The GridRenderState
+   * @param column The visible column
+   * @param row The visible row
+   * @returns The font to draw the cell text in
+   */
+  getCellFont(
+    state: GridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex
+  ): GridFont {
+    return state.theme.font;
+  }
+
   drawCellContent(
     context: CanvasRenderingContext2D,
     state: GridRenderState,
@@ -32,7 +58,14 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     const text = model.textForCell(modelColumn, modelRow);
     const truncationChar = model.truncationCharForCell(modelColumn, modelRow);
 
-    if (text && rowHeight > 0) {
+    // Whitespace draws nothing, unless it's too wide and replaced with the truncation char
+    if (
+      text &&
+      rowHeight > 0 &&
+      (truncationChar != null ||
+        text.length > TextCellRenderer.MAX_WHITESPACE_CHECK_LENGTH ||
+        NON_WHITESPACE_REGEX.test(text))
+    ) {
       const textAlign = model.textAlignForCell(modelColumn, modelRow) || 'left';
       context.textAlign = textAlign;
 
@@ -40,16 +73,19 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
         model.colorForCell(modelColumn, modelRow, theme) || textColor;
       context.fillStyle = color;
 
-      context.save();
-
       const {
         width: textWidth,
         x: textX,
         y: textY,
       } = GridUtils.getTextRenderMetrics(state, column, row);
 
-      const fontWidthLower = fontWidthsLower.get(context.font);
-      const fontWidthUpper = fontWidthsUpper.get(context.font);
+      const font = this.getCellFont(state, column, row);
+      const isThemeFont = font === theme.font;
+      if (!isThemeFont) {
+        context.font = font;
+      }
+      const fontWidthLower = fontWidthsLower.get(font);
+      const fontWidthUpper = fontWidthsUpper.get(font);
       const truncatedText = this.getCachedTruncatedString(
         context,
         text,
@@ -66,43 +102,53 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
       );
 
       if (truncatedText) {
-        let tokenIndex = 0;
-        let textStart = 0;
-        let left = textX;
-        const { actualBoundingBoxDescent } = context.measureText(truncatedText);
+        if (tokens.length === 0) {
+          // Measuring is only needed to position tokens and their underlines
+          context.fillText(truncatedText, textX, textY);
+        } else {
+          let tokenIndex = 0;
+          let textStart = 0;
+          let left = textX;
+          const { actualBoundingBoxDescent } =
+            context.measureText(truncatedText);
 
-        while (textStart < truncatedText.length) {
-          const nextToken = tokens[tokenIndex];
-          const token = textStart === nextToken?.start ? nextToken : null;
-          const textEnd =
-            token?.end ?? nextToken?.start ?? truncatedText.length;
-          const value = truncatedText.substring(textStart, textEnd);
-          const { width } = context.measureText(value);
-          const widthOfUnderline = value.endsWith('…')
-            ? width - context.measureText('…').width
-            : width;
+          while (textStart < truncatedText.length) {
+            const nextToken = tokens[tokenIndex];
+            const token = textStart === nextToken?.start ? nextToken : null;
+            const textEnd =
+              token?.end ?? nextToken?.start ?? truncatedText.length;
+            const value = truncatedText.substring(textStart, textEnd);
+            const { width } = context.measureText(value);
 
-          // Set the styling based on the token, then draw the text
-          if (token != null) {
-            context.fillStyle = theme.hyperlinkColor;
-            context.fillText(value, left, textY);
-            context.fillRect(
-              left,
-              textY + actualBoundingBoxDescent,
-              widthOfUnderline,
-              1
-            );
-          } else {
-            context.fillStyle = color;
-            context.fillText(value, left, textY);
+            // Set the styling based on the token, then draw the text
+            if (token != null) {
+              const widthOfUnderline = value.endsWith('…')
+                ? width - context.measureText('…').width
+                : width;
+              context.fillStyle = theme.hyperlinkColor;
+              context.fillText(value, left, textY);
+              context.fillRect(
+                left,
+                textY + actualBoundingBoxDescent,
+                widthOfUnderline,
+                1
+              );
+            } else {
+              context.fillStyle = color;
+              context.fillText(value, left, textY);
+            }
+
+            left += width;
+            textStart = textEnd;
+            if (token != null) tokenIndex += 1;
           }
-
-          left += width;
-          textStart = textEnd;
-          if (token != null) tokenIndex += 1;
+          context.fillStyle = color;
         }
       }
-      context.restore();
+
+      if (!isThemeFont) {
+        context.font = theme.font;
+      }
     }
 
     if (
@@ -148,9 +194,13 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     // Set the font and baseline and change it back after
     context.save();
     this.configureContext(context, state);
+    const font = this.getCellFont(state, column, row);
+    if (font !== theme.font) {
+      context.font = font;
+    }
 
-    const fontWidthLower = fontWidthsLower.get(context.font);
-    const fontWidthUpper = fontWidthsUpper.get(context.font);
+    const fontWidthLower = fontWidthsLower.get(font);
+    const fontWidthUpper = fontWidthsUpper.get(font);
     const truncationChar = model.truncationCharForCell(modelColumn, modelRow);
     const truncatedText = this.getCachedTruncatedString(
       context,
@@ -180,7 +230,7 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     const cachedTokenBoxes = this.getCachedTokenBoxesForVisibleCell(
       truncatedText,
       tokens,
-      theme.font,
+      font,
       'middle',
       textHeight,
       context
@@ -213,7 +263,7 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
   getCachedTokenBoxesForVisibleCell = memoizeClear(
     (
       truncatedText: string,
-      tokens: Token[],
+      tokens: readonly Token[],
       // _font and _baseline are passed in so value is re-calculated when they change
       // They should already be set on the `context`, so they are not used in this method
       _font: string,

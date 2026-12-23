@@ -507,9 +507,11 @@ export class LayoutManager extends EventEmitter {
     if (this.isInitialised === false || !this.root) {
       return;
     }
+    // Listeners get the last state changes while the layout can still save them
+    this.root._flushEventPropagationsToLayoutManager();
     this._onUnload();
     $(window).off('resize', this._onResize);
-    $(window).off('unload beforeunload', this._onUnload);
+    $(window).off('pagehide beforeunload', this._onUnload);
     $(window).off('blur.lm').off('focus.lm');
     $(window).off('keydown', this._windowKeydown);
     this.root.callDownwards('_$destroy', [], true);
@@ -797,6 +799,18 @@ export class LayoutManager extends EventEmitter {
   /*************************
    * PACKAGE PRIVATE
    *************************/
+
+  /**
+   * The element that marks an item's position in the layout DOM.
+   * A maximised item's element is moved to the top of the root, and a placeholder holds its place,
+   * so DOM insertions relative to the item must use the placeholder instead.
+   */
+  _$getLayoutElement(contentItem: AbstractContentItem): JQuery<HTMLElement> {
+    return contentItem === this._maximisedItem
+      ? this._maximisePlaceholder
+      : contentItem.element;
+  }
+
   _$maximiseItem(contentItem: AbstractContentItem) {
     if (this._maximisedItem !== null) {
       this._$minimiseItem(this._maximisedItem);
@@ -1034,8 +1048,9 @@ export class LayoutManager extends EventEmitter {
     if (this._isFullPage) {
       $(window).resize(this._onResize);
     }
+    // pagehide replaces unload, which browsers are deprecating and Chrome blocks by default
     $(window)
-      .on('unload beforeunload', this._onUnload)
+      .on('pagehide beforeunload', this._onUnload)
       .on('blur.lm', this._windowBlur)
       .on('focus.lm', this._windowFocus)
       .on('keydown', this._windowKeydown);

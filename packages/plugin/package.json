@@ -1,6 +1,6 @@
 {
   "name": "@deephaven/plugin",
-  "version": "1.31.0",
+  "version": "2.0.0-beta.0",
   "description": "Deephaven JS Plugin Core",
   "author": "Deephaven Data Labs LLC",
   "license": "Apache-2.0",
@@ -47,8 +47,8 @@
     "nanoid": "^5.0.7"
   },
   "peerDependencies": {
-    "@deephaven/grid": ">=1.29.0",
-    "@deephaven/iris-grid": ">=1.29.0",
+    "@deephaven/grid": ">=1.29.0 || >=2.0.0-beta.0",
+    "@deephaven/iris-grid": ">=1.29.0 || >=2.0.0-beta.0",
     "react": ">=16.8.0"
   },
   "peerDependenciesMeta": {

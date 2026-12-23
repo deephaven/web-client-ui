@@ -3,6 +3,53 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.0.0-beta.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v2.0.0-beta.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+- Styles are plain CSS. `@deephaven/components` no longer
+  ships Sass (`scss/`) or depends on `bootstrap`: import
+  `@deephaven/components/styles/BaseStyleSheet.css` and use the `--dh-*`
+  CSS custom properties instead of Sass variables and mixins. Bootstrap
+  classes Deephaven doesn't use are removed. The `css/` build outputs of
+  `@deephaven/components` and `@deephaven/golden-layout` are removed;
+  golden-layout's stylesheets are in `styles/`.
+  `@deephaven/stylelint-config` no longer lints SCSS and requires
+  stylelint 17. `@deephaven/babel-preset` no longer handles `.scss`
+  imports.
+
+  [DH-24131]: https://deephaven.atlassian.net/browse/DH-24131?atlOrigin=eyJpIjoiNWRkNTljNzYxNjVmNDY3MDlhMDU5Y2ZhYzA5YTRkZjUiLCJwIjoiZ2l0aHViLWNvbS1KU1cifQ
+
+  ***
+
+### Features
+
+- DH-24131: Migrate styles from Sass to plain CSS ([#2780](https://github.com/deephaven/web-client-ui/issues/2780)) ([2adfff7](https://github.com/deephaven/web-client-ui/commit/2adfff7c99b0c84c9a7f8e78acccdb992bc46dad)), references [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#1680](https://github.com/deephaven/web-client-ui/issues/1680) [deephaven/deephaven-plugins#1442](https://github.com/deephaven/deephaven-plugins/issues/1442) [#2774](https://github.com/deephaven/web-client-ui/issues/2774)
+
+### Bug Fixes
+
+- Update Playwright to 1.65.1 ([#2873](https://github.com/deephaven/web-client-ui/issues/2873)) ([c344e69](https://github.com/deephaven/web-client-ui/commit/c344e69289bde270ab57e2c86f8dbb566916439c)), references [#2860](https://github.com/deephaven/web-client-ui/issues/2860)
+
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+### Bug Fixes
+
+- DH-24481: Save pending panel state when a dashboard is closed ([#2858](https://github.com/deephaven/web-client-ui/issues/2858)) ([f239e9b](https://github.com/deephaven/web-client-ui/commit/f239e9b18246ef66b5287a9521b47314d7dd11e2)), references [#2841](https://github.com/deephaven/web-client-ui/issues/2841)
+
+## [1.34.3](https://github.com/deephaven/web-client-ui/compare/v1.34.2...v1.34.3) (2026-11-25)
+
+**Note:** Version bump only for package @deephaven/golden-layout
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+### Bug Fixes
+
+- DH-24399: Keep panels opened while another is maximised in their layout position ([#2822](https://github.com/deephaven/web-client-ui/issues/2822)) ([7b5bf13](https://github.com/deephaven/web-client-ui/commit/7b5bf131a2cb38ddee9a50420e02cfdc10c6ca23))
+
+## [1.32.0](https://github.com/deephaven/web-client-ui/compare/v1.31.0...v1.32.0) (2026-10-19)
+
+**Note:** Version bump only for package @deephaven/golden-layout
+
 ## [1.30.0](https://github.com/deephaven/web-client-ui/compare/v1.29.1...v1.30.0) (2026-09-25)
 
 **Note:** Version bump only for package @deephaven/golden-layout

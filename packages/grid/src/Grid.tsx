@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import classNames from 'classnames';
 import memoize from 'memoize-one';
+import memoizee from 'memoizee';
 import clamp from 'lodash.clamp';
 import { assertNotNull, EMPTY_ARRAY, getChangedKeys } from '@deephaven/utils';
 import GridMetricCalculator, {
@@ -43,7 +44,7 @@ import {
   type GridSeparator,
   GridTokenMouseHandler,
 } from './mouse-handlers';
-import './Grid.scss';
+import './Grid.css';
 import {
   type GridKeyHandlerFunctionName,
   type GridKeyboardEvent,
@@ -102,6 +103,52 @@ type LegacyCanvasRenderingContext2D = CanvasRenderingContext2D & {
   oBackingStorePixelRatio?: number;
   backingStorePixelRatio?: number;
 };
+
+/** The inputs the current metrics were calculated from */
+type GridMetricsSource = {
+  state: GridState;
+  metricState: GridMetricState;
+  metricCalculator: GridMetricCalculator;
+};
+
+/** State that only affects what is drawn under the pointer, not the grid metrics */
+const POINTER_STATE_KEYS: ReadonlySet<string> = new Set([
+  'mouseX',
+  'mouseY',
+  'cursor',
+]);
+
+function isShallowEqual<T extends object>(
+  a: T,
+  b: T,
+  ignoredKeys?: ReadonlySet<string>
+): boolean {
+  const aKeys = Object.keys(a) as (keyof T)[];
+  if (aKeys.length !== Object.keys(b).length) {
+    return false;
+  }
+  return aKeys.every(
+    key => a[key] === b[key] || ignoredKeys?.has(key as string) === true
+  );
+}
+
+/**
+ * Check if metrics calculated from one source could differ from metrics calculated from another
+ * @param oldSource The source the current metrics were calculated from
+ * @param newSource The source to calculate the metrics from
+ * @returns True if the metrics need to be recalculated
+ */
+function isMetricsChanged(
+  oldSource: GridMetricsSource | null,
+  newSource: GridMetricsSource
+): boolean {
+  return (
+    oldSource == null ||
+    oldSource.metricCalculator !== newSource.metricCalculator ||
+    !isShallowEqual(oldSource.state, newSource.state, POINTER_STATE_KEYS) ||
+    !isShallowEqual(oldSource.metricState, newSource.metricState)
+  );
+}
 
 export type GridProps = typeof Grid.defaultProps & {
   // Children to render in the grid
@@ -322,15 +369,26 @@ class Grid extends PureComponent<GridProps, GridState> {
 
   static dragTimeout = 1000;
 
-  static getTheme = memoize(
+  /** Number of distinct themes shared between all grids */
+  static THEME_CACHE_SIZE = 10;
+
+  /**
+   * Get the theme from the context and user themes. Cached across all grids so grids sharing
+   * a theme only build it once, and grids with different themes each keep a stable theme.
+   * @param contextTheme The theme from the ThemeContext
+   * @param userTheme The theme passed in as a prop
+   * @returns The combined theme
+   */
+  static getTheme = memoizee(
     (
       contextTheme: Partial<GridThemeType>,
       userTheme: Partial<GridThemeType>
-    ) => ({
+    ): GridThemeType => ({
       ...GridTheme,
       ...contextTheme,
       ...userTheme,
-    })
+    }),
+    { max: Grid.THEME_CACHE_SIZE }
   );
 
   /**
@@ -355,6 +413,29 @@ class Grid extends PureComponent<GridProps, GridState> {
       legacyContext.backingStorePixelRatio ??
       1;
     return devicePixelRatio / backingStorePixelRatio;
+  }
+
+  /**
+   * Get the floored layout size of an element, unaffected by CSS transforms.
+   * clientWidth/clientHeight round fractional sizes, which can make the canvas
+   * overflow its wrapper by a pixel, so read the fractional size from the
+   * computed style when available.
+   * @param element The element to get the size of
+   * @returns The floored layout width and height of the element
+   */
+  static getFlooredLayoutSize(element: HTMLElement): {
+    width: number;
+    height: number;
+  } {
+    const style = window.getComputedStyle(element);
+    const width = parseFloat(style.width);
+    const height = parseFloat(style.height);
+    return {
+      width: Math.floor(Number.isFinite(width) ? width : element.clientWidth),
+      height: Math.floor(
+        Number.isFinite(height) ? height : element.clientHeight
+      ),
+    };
   }
 
   /**
@@ -389,6 +470,8 @@ class Grid extends PureComponent<GridProps, GridState> {
   prevMetrics: GridMetrics | null;
 
   metrics: GridMetrics | null;
+
+  private metricsSource: GridMetricsSource | null = null;
 
   private renderState: GridRenderState | null;
 
@@ -589,11 +672,20 @@ class Grid extends PureComponent<GridProps, GridState> {
     const changedProps = getChangedKeys(prevProps, this.props);
     const changedState = getChangedKeys(prevState, this.state);
     // We don't need to bother re-checking any of the metrics if no props have changed or only the children have changed
+    const isPropsUnchanged =
+      changedProps.length === 0 ||
+      (changedProps.length === 1 && changedProps[0] === 'children');
+    if (isPropsUnchanged && changedState.length === 0) {
+      return;
+    }
+
+    // Metrics are expensive to calculate and don't depend on the pointer, so
+    // hovering only needs a redraw
     if (
-      (changedProps.length === 0 ||
-        (changedProps.length === 1 && changedProps[0] === 'children')) &&
-      changedState.length === 0
+      isPropsUnchanged &&
+      changedState.every(key => POINTER_STATE_KEYS.has(key))
     ) {
+      this.requestUpdateCanvas();
       return;
     }
 
@@ -725,17 +817,28 @@ class Grid extends PureComponent<GridProps, GridState> {
     this.removeDocumentCursor();
   }
 
+  // Avoids the shared cache lookup on every call while this grid's theme is unchanged
+  getCachedTheme = memoize(
+    (
+      contextTheme: Partial<GridThemeType>,
+      userTheme: Partial<GridThemeType>
+    ): GridThemeType => Grid.getTheme(contextTheme, userTheme)
+  );
+
   getTheme(): GridThemeType {
     const { theme } = this.props;
-    return Grid.getTheme(this.context, theme);
+    return this.getCachedTheme(this.context, theme);
   }
 
   getGridPointFromEvent(event: GridMouseEvent): GridPoint {
     assertIsDefined(this.canvas);
 
+    if (!this.metrics) throw new Error('metrics must be set');
+
     const rect = this.canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const { scaleX, scaleY } = this.metrics;
+    const x = (event.clientX - rect.left) / scaleX;
+    const y = (event.clientY - rect.top) / scaleY;
     return this.getGridPointFromXY(x, y);
   }
 
@@ -754,6 +857,9 @@ class Grid extends PureComponent<GridProps, GridState> {
     const context = this.canvasContext;
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = width > 0 ? rect.width / width : 1;
+    const scaleY = height > 0 ? rect.height / height : 1;
     const {
       left,
       top,
@@ -773,6 +879,8 @@ class Grid extends PureComponent<GridProps, GridState> {
       topOffset,
       width,
       height,
+      scaleX,
+      scaleY,
       context,
       theme,
       model,
@@ -983,7 +1091,7 @@ class Grid extends PureComponent<GridProps, GridState> {
   updateCanvas(): void {
     this.updateCanvasScale();
 
-    this.updateMetrics();
+    this.updateMetricsIfChanged();
 
     this.updateRenderState();
 
@@ -1010,9 +1118,7 @@ class Grid extends PureComponent<GridProps, GridState> {
     // we don't want to stretch the canvas to 100%, to avoid fractional pixels.
     // A wrapper element must be used for sizing, and canvas size must be
     // set manually to a floored value in css and a scaled value in width/height
-    const rect = canvasWrapper.current.getBoundingClientRect();
-    const width = Math.floor(rect.width);
-    const height = Math.floor(rect.height);
+    const { width, height } = Grid.getFlooredLayoutSize(canvasWrapper.current);
 
     // avoid triggering a dom re-calc if size hasn't changed
     if (
@@ -1074,11 +1180,45 @@ class Grid extends PureComponent<GridProps, GridState> {
   }
 
   updateMetrics(state = this.state): GridMetrics {
+    return this.calculateMetrics(this.getMetricsSource(state));
+  }
+
+  /**
+   * Update the metrics only if the state or metric inputs have changed since they were last calculated.
+   * componentDidUpdate already calculates the metrics for the state the next animation frame draws,
+   * so this avoids calculating them a second time when drawing.
+   * Pointer state isn't a metric input, so pointer moves don't recalculate the metrics.
+   * Calculator or model changes that don't change any of the inputs must call `updateMetrics` or `forceUpdate`.
+   */
+  private updateMetricsIfChanged(): GridMetrics {
+    const { metrics } = this;
+    const metricsSource = this.getMetricsSource(this.state);
+    if (
+      metrics != null &&
+      !isMetricsChanged(this.metricsSource, metricsSource)
+    ) {
+      this.prevMetrics = metrics;
+      this.updateScrollBounds();
+      return metrics;
+    }
+    return this.calculateMetrics(metricsSource);
+  }
+
+  private getMetricsSource(state: GridState): GridMetricsSource {
+    return {
+      // Copy the state as componentDidUpdate mutates it after calculating metrics
+      state: { ...state },
+      metricState: this.getMetricState(state),
+      metricCalculator: this.metricCalculator,
+    };
+  }
+
+  private calculateMetrics(metricsSource: GridMetricsSource): GridMetrics {
     this.prevMetrics = this.metrics;
 
-    const { metricCalculator } = this;
-    const metricState = this.getMetricState(state);
+    const { metricCalculator, metricState } = metricsSource;
     this.metrics = metricCalculator.getMetrics(metricState);
+    this.metricsSource = metricsSource;
     this.updateScrollBounds();
 
     return this.metrics;
@@ -1986,6 +2126,12 @@ class Grid extends PureComponent<GridProps, GridState> {
 
   handleMouseLeave(event: React.MouseEvent): void {
     this.notifyMouseHandlers('onLeave', event, false);
+    // Blocking pointer events during a drag makes some browsers (e.g. WebKit)
+    // report the pointer leaving the canvas, possibly after the last drag
+    // event. The drag events keep the coordinates current, so keep them.
+    if (this.hasAddedBlockEvents) {
+      return;
+    }
     this.setState({ mouseX: null, mouseY: null });
   }
 

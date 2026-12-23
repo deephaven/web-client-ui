@@ -1,6 +1,6 @@
 {
   "name": "@deephaven/playwright-grid",
-  "version": "1.30.0",
+  "version": "2.0.0-beta.0",
   "description": "Playwright helpers for testing the Deephaven grid",
   "author": "Deephaven Data Labs LLC",
   "license": "Apache-2.0",
@@ -22,11 +22,11 @@
     "build:babel": "babel ./src --out-dir ./dist --extensions \".ts,.tsx,.js,.jsx\" --source-maps --root-mode upward"
   },
   "peerDependencies": {
-    "@deephaven/grid": ">=1.29.0",
+    "@deephaven/grid": ">=1.29.0 || >=2.0.0-beta.0",
     "@playwright/test": ">=1.40.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1"
+    "@playwright/test": "1.65.1"
   },
   "files": [
     "dist"

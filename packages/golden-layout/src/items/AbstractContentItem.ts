@@ -71,7 +71,7 @@ export default abstract class AbstractContentItem extends EventEmitter {
 
   tab?: Tab;
 
-  private _pendingEventPropagations: Record<string, boolean>;
+  private _pendingEventPropagations: Record<string, BubblingEvent | undefined>;
   private _throttledEvents: string[];
 
   constructor(
@@ -231,13 +231,17 @@ export default abstract class AbstractContentItem extends EventEmitter {
     newChild = this.layoutManager._$normalizeContentItem(newChild);
 
     const index = this.contentItems.indexOf(oldChild);
-    const parentNode = oldChild.element[0].parentNode;
+    const oldElement = this.layoutManager._$getLayoutElement(oldChild)[0];
+    const parentNode = oldElement.parentNode;
 
     if (index === -1) {
       throw new Error("Can't replace child. oldChild is not child of this");
     }
 
-    parentNode?.replaceChild(newChild.element[0], oldChild.element[0]);
+    parentNode?.replaceChild(
+      this.layoutManager._$getLayoutElement(newChild)[0],
+      oldElement
+    );
 
     /*
      * Optionally destroy the old content item
@@ -623,9 +627,9 @@ export default abstract class AbstractContentItem extends EventEmitter {
     if (this._throttledEvents.indexOf(name) === -1) {
       this.layoutManager.emit(name, event.origin);
     } else {
-      if (this._pendingEventPropagations[name] !== true) {
-        this._pendingEventPropagations[name] = true;
-        animFrame(this._propagateEventToLayoutManager.bind(this, name, event));
+      if (this._pendingEventPropagations[name] == null) {
+        this._pendingEventPropagations[name] = event;
+        animFrame(this._propagateEventToLayoutManager.bind(this, name));
       }
     }
   }
@@ -635,8 +639,21 @@ export default abstract class AbstractContentItem extends EventEmitter {
    *
    * @param name the name of the event
    */
-  _propagateEventToLayoutManager(name: string, event: BubblingEvent) {
-    this._pendingEventPropagations[name] = false;
+  _propagateEventToLayoutManager(name: string) {
+    const event = this._pendingEventPropagations[name];
+    if (event == null) {
+      return;
+    }
+    this._pendingEventPropagations[name] = undefined;
     this.layoutManager.emit(name, event);
+  }
+
+  /**
+   * Emits the batched events still waiting for an animation frame now
+   */
+  _flushEventPropagationsToLayoutManager() {
+    Object.keys(this._pendingEventPropagations).forEach(name =>
+      this._propagateEventToLayoutManager(name)
+    );
   }
 }

@@ -2,8 +2,6 @@
 
 We're using a monorepo to manage our packages, as it becomes cumbersome to manage the overhead of multiple separate repos for each package. Using [lerna](https://github.com/lerna/lerna) to manage all of our packages in one repo simplifies the process.
 
-[![codecov](https://codecov.io/gh/deephaven/web-client-ui/branch/main/graph/badge.svg?token=RW29S9X72C)](https://codecov.io/gh/deephaven/web-client-ui)
-
 ## Package Overview
 
 There are many packages located in the [packages](./packages) directory. A few of the more important ones are:
@@ -181,6 +179,8 @@ You should be able to pass arguments to these commands as if you were running Pl
 
 Snapshots are used by end-to-end tests to visually verify the output. Snapshots are both OS and browser specific. Sometimes changes are made requiring snapshots to be updated. Update snapshots locally by running `npm run e2e:update-snapshots`.
 
+Grids draw to a canvas, so a snapshot of a grid changes with every font or rendering change, even when the data is correct. Only use snapshots for the few grid tests that check the grid looks right. To check what a grid shows, read its contents with [@deephaven/playwright-grid](packages/playwright-grid/README.md), which uses the grid's accessibility description, and compare canvas colours for anything only shown by colour, such as selection or formatting.
+
 Once you are satisfied with the snapshots and everything is passing locally, you need to use the docker image to update snapshots for CI (unless you are running the same platform as CI (Ubuntu)). Run `npm run e2e:update-ci-snapshots` to update the CI snapshots. The snapshots will be written to your local directories. The Linux snapshots should be committed to git (non-Linux snapshots should be automatically ignored by git).
 
 ### Differences in CI vs Local Docker Environments
@@ -206,6 +206,9 @@ See [this guide](https://deephaven.io/core/docs/how-to-guides/authentication/aut
 - `npm run e2e:headed`: Runs end-to-end tests in headed debug mode. Also ignores snapshots since a test suite will stop once 1 snapshot comparison fails. Useful if you need to debug why a particular test isn't working. For example, to debug the `table.spec.ts` test directly, you could run `npm run e2e:headed -- ./tests/table.spec.ts`.
 - `npm run e2e:codegen`: Runs Playwright in codegen mode which can help with creating tests. See [Playwright Codegen](https://playwright.dev/docs/codegen/) for more details.
 - `npm run e2e:update-snapshots`: Updates the E2E snapshots for your local OS.
+- `npm run e2e:performance`: Runs grid performance benchmark tests against the main app (requires a Deephaven server). In CI these run in a separate job that reports results as a PR comment and never fails the build, because frame timings on shared runners are noisy.
+
+For benchmarking performance-sensitive Grid changes, see [Grid Performance Testing](./tests/grid-perf/README.md).
 
 ### Docker
 
@@ -216,11 +219,13 @@ These scripts will create a production build from your current code and run the 
 
 # Releases
 
-All new changes (bug fixes, feature requests) are merged to `main` so they are always included in the latest release. We use semantic versioning for major/minor/patch releases.
+All new changes (bug fixes, feature requests) are merged to `main` so they are always included in the next release. We use semantic versioning for major/minor/patch releases.
 
-We use 3 release types
+We use 4 release types
 
-- `stable` - Stable releases are created periodically off of the `main` with the dist-tag `latest`. These will include an appropriate version bump and [release notes](https://github.com/deephaven/web-client-ui/releases), detailing the changes that are in that version. These releases are done every Wednesday if there are changes, but the schedule is not strict. The release process is manual, so it may be delayed if there are any issues that need to be resolved before the release can be published.
+- `beta` - Pre-releases are created periodically off of `main` (e.g. `v2.0.0-beta.0`, `v2.0.0-beta.1`) and published to npm with the dist-tags `beta` and `sanluis`. The `beta` dist-tag is the `distTag` in [lerna.json](./lerna.json), and `sanluis` is added afterwards from `EXTRA_DIST_TAGS` in [publish-packages.yml](./.github/workflows/publish-packages.yml) since npm can only apply one dist-tag when publishing. Adding the extra dist-tag uses trusted publishing, so each package's trusted publisher on npm must have the `Allow npm dist-tag` permission enabled. These include [release notes](https://github.com/deephaven/web-client-ui/releases) and are marked as pre-releases on GitHub. Pre-releases do not trigger the deephaven-core or enterprise version updates.
+
+- `stable` - Stable releases are created off of a stable release branch (see [Cutting a stable release branch](#cutting-a-stable-release-branch)) with the dist-tag `latest`. These will include an appropriate version bump and [release notes](https://github.com/deephaven/web-client-ui/releases), detailing the changes that are in that version. These releases are done every Wednesday if there are changes, but the schedule is not strict. The release process is manual, so it may be delayed if there are any issues that need to be resolved before the release can be published.
 
 - `hotfix` - For Long Term Support releases (versions we consume in the enterprise product), we create a new branch in Community matching the LTS version number (e.g. [release/v0.6](https://github.com/deephaven/web-client-ui/tree/release/v0.6)). Bug fixes/hotfixes are then either cherry-picked from `main` (if the fix has been merged to main), or directly merged into the hotfix branch (if code has changed in `main` and the fix only applies in the hotfix branch).
 
@@ -246,7 +251,11 @@ We use [lerna](https://github.com/lerna/lerna) and [Conventional Commits](https:
 
    `GH_TOKEN=<token> npm run version-bump -- --git-remote origin`
 
-4. **IMPORTANT**: If releasing a `release/*` branch, you need to reset the `latest` tag on GitHub. To do that, go to the [releases page](https://github.com/deephaven/web-client-ui/releases) and find the release that is actually the `latest` based on the version `main` is on.
+   On `main`, [lerna.json](./lerna.json) sets `conventionalPrerelease` and `preid`, so this increments the pre-release number (e.g. `2.0.0-beta.0` to `2.0.0-beta.1`). To start a new pre-release line (e.g. from `1.35.0` to `2.0.0-beta.0`), pass the bump explicitly and use `--force-publish` so every package moves to the new version and gets the `beta` dist-tag:
+
+   `GH_TOKEN=<token> npm run version-bump -- premajor --force-publish --git-remote origin`
+
+4. **IMPORTANT**: If releasing an older hotfix/LTS `release/*` branch, you need to reset the `latest` tag on GitHub. To do that, go to the [releases page](https://github.com/deephaven/web-client-ui/releases) and find the release that is actually the `latest` based on the version the current stable release branch is on.
 
    - Click edit on the actual `latest` release
 
@@ -257,6 +266,40 @@ We use [lerna](https://github.com/lerna/lerna) and [Conventional Commits](https:
    This ensures that an older version doesn't get marked as `latest` on GitHub. It will not effect npm.
 
 After the release is created, you can go to the [actions page](https://github.com/deephaven/web-client-ui/actions) to see the publish action being kicked off.
+
+## Cutting a stable release branch
+
+**Note:** Only repo admins can do this since `release/*` branches are protected.
+
+When a pre-release line on `main` is ready to become stable (e.g. `2.0.0-beta.N` to `2.0.0`), create a stable release branch that publishes to the `latest` dist-tag.
+
+1. Checkout the commit on `main` that should become the stable release.
+
+2. Create a new branch from this point called `release/vX`, where `X` is the major version being stabilized (e.g. `release/v2`).
+
+3. Update [lerna.json](./lerna.json) so releases from this branch are stable:
+
+   - Change `command.publish.distTag` from `beta` to `latest`.
+
+   - Remove `conventionalPrerelease` and `preid` from `command.version` so versions no longer get the `-beta.N` pre-release identifier.
+
+4. In [publish-packages.yml](./.github/workflows/publish-packages.yml), verify `EXTRA_DIST_TAGS` is set correctly to the release name (e.g. `sanluis`).
+
+5. Commit and push the branch.
+
+6. Create the first stable release by graduating the pre-release versions (e.g. `2.0.0-beta.N` to `2.0.0`). Follow [Releasing a New Version](#releasing-a-new-version), but pass `--conventional-graduate` in step 3:
+
+   `GH_TOKEN=<token> npm run version-bump -- --conventional-graduate --git-remote origin`
+
+   Later releases from this branch use the regular `version-bump` command.
+
+7. On `main`, start the next pre-release line (e.g. `premajor` to `3.0.0-beta.0`) so the next release from `main` isn't an older pre-release of the version that is already stable:
+
+   - Add the new pre-release line to the `@deephaven/grid` and `@deephaven/iris-grid` peer dependency ranges in [plugin/package.json](./packages/plugin/package.json) and [playwright-grid/package.json](./packages/playwright-grid/package.json) (e.g. `>=1.29.0 || >=2.0.0-beta.0 || >=3.0.0-beta.0`), then run `npm install` to update `package-lock.json`. Semver ranges only match pre-releases of the exact version they name, so without this the lockfile update during `version-bump` fails to resolve the peer dependencies.
+
+   - Update `EXTRA_DIST_TAGS` in [publish-packages.yml](./.github/workflows/publish-packages.yml) if the pre-release dist-tags change.
+
+   - Bump the version as described in [Releasing a New Version](#releasing-a-new-version).
 
 ## Creating a hotfix/LTS branch
 

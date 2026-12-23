@@ -138,7 +138,7 @@ import {
   type IrisGridThemeType,
 } from './IrisGridTheme';
 import ColumnStatistics from './ColumnStatistics';
-import './IrisGrid.scss';
+import './IrisGrid.css';
 import AdvancedFilterCreator from './AdvancedFilterCreator';
 import {
   Aggregations,
@@ -158,7 +158,7 @@ import { DEFAULT_REGISTRY, IrisGridContext } from './IrisGridContextProvider';
 import IrisGridModel from './IrisGridModel';
 import { isKeyedGridModel } from './KeyedGridModel';
 import { KeyedSelection, type GetKeyedModel } from './KeyedSelection';
-import IrisGridUtils from './IrisGridUtils';
+import IrisGridUtils, { DEFAULT_AGGREGATION_SETTINGS } from './IrisGridUtils';
 import CrossColumnSearch from './CrossColumnSearch';
 import {
   isPartitionedGridModel,
@@ -219,11 +219,6 @@ const SET_FILTER_DEBOUNCE = 250;
 const SEEK_ROW_DEBOUNCE = 250;
 
 const SET_CONDITIONAL_FORMAT_DEBOUNCE = 250;
-
-const DEFAULT_AGGREGATION_SETTINGS = Object.freeze({
-  aggregations: EMPTY_ARRAY,
-  showOnTop: false,
-});
 
 const UNFORMATTED_DATE_PATTERN = `yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSS z`;
 
@@ -999,6 +994,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     if (model !== prevProps.model) {
       this.stopListening(prevProps.model);
       this.startListening(model);
+      this.modelColumns = undefined;
     }
 
     // The renderer and mouse handlers flow through memoized getters in
@@ -1114,6 +1110,9 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
   }
 
   grid: Grid | null;
+
+  // The columns the filters are keyed by while a custom columns change is pending
+  private modelColumns?: readonly DhType.Column[];
 
   lastFocusedFilterBarColumn?: number;
 
@@ -1905,6 +1904,13 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     this.setState({ advancedFilters });
   }
 
+  /**
+   * Set or clear the advanced filter on a column. The options identify the
+   * filter: a call whose options equal the applied entry's options is a no-op.
+   * @param modelIndex The model index of the column
+   * @param filter The filter built from the options, or null to clear
+   * @param options The options the filter was built from
+   */
   setAdvancedFilter(
     modelIndex: ModelIndex,
     filter: DhType.FilterCondition | null,
@@ -1912,20 +1918,36 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
   ): void {
     log.debug('Setting advanced filter', modelIndex, filter);
 
-    this.startLoading('Filtering...', { resetRanges: true });
-
-    this.setState(({ advancedFilters }) => {
-      const newAdvancedFilters = new Map(advancedFilters);
-      if (filter == null) {
-        newAdvancedFilters.delete(modelIndex);
-      } else {
-        newAdvancedFilters.set(modelIndex, {
+    // The creator rebuilds the filter on every debounce/submit/done. Only
+    // start loading (which also resets selection and scroll) when the change
+    // is visible against the committed state.
+    const { advancedFilters } = this.state;
+    // Memoized on the input map: React may replay the updater with the same
+    // input when a lower priority update is pending, and a stable result
+    // keeps the filter from being re-applied to the model. Inputs arrive in
+    // order (committed map, then the output of any writer batched earlier in
+    // the tick) and replays re-visit the latest, so one entry is enough.
+    const applyAdvancedFilter = memoize(
+      (current: ReadonlyAdvancedFilterMap) =>
+        IrisGridUtils.setAdvancedFilterInMap(
+          current,
+          modelIndex,
           filter,
-          options,
-        });
-      }
-      return { advancedFilters: newAdvancedFilters };
-    });
+          options
+        ),
+      { max: 1 }
+    );
+    if (applyAdvancedFilter(advancedFilters) !== advancedFilters) {
+      this.startLoading('Filtering...', { resetRanges: true });
+    }
+
+    // Always apply through the updater so the change composes with other
+    // filter writers batched in the same tick (e.g. clearAllFilters followed
+    // by re-applying the same filter). The result is the input map for
+    // no-ops, so nothing is re-applied to the model.
+    this.setState(state => ({
+      advancedFilters: applyAdvancedFilter(state.advancedFilters),
+    }));
   }
 
   /**
@@ -3384,15 +3406,15 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     assertNotNull(columnIndex);
     const columnName = model.columns[columnIndex].name;
     const oldSort = TableUtils.getSortForColumn(model.sort, columnName);
-    let newSort = null;
-
-    if (oldSort == null || oldSort.direction !== direction) {
-      if (direction === TableUtils.sortDirection.descending) {
-        newSort = column.sort().desc();
-      } else {
-        newSort = column.sort().asc();
-      }
-    }
+    const newSort =
+      oldSort == null || oldSort.direction !== direction
+        ? TableUtils.makeColumnSort(
+            model.columns,
+            columnIndex,
+            direction,
+            false
+          )
+        : null;
 
     const sorts = TableUtils.setSortForColumn(
       model.sort,
@@ -3474,14 +3496,21 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
   }
 
   handleFilterBarChange(value: string): void {
+    const { isQuickFiltersControlled } = this.props;
     const { focusedFilterBarColumn, quickFilters } = this.state;
-    const newQuickFilters = new Map(quickFilters);
-    if (focusedFilterBarColumn != null) {
-      const modelIndex = this.getModelColumn(focusedFilterBarColumn);
-      assertNotNull(modelIndex);
-      this.applyQuickFilter(modelIndex, value, newQuickFilters);
+    if (focusedFilterBarColumn == null) {
+      return;
     }
-    this.requestQuickFiltersChange(newQuickFilters);
+    const modelIndex = this.getModelColumn(focusedFilterBarColumn);
+    assertNotNull(modelIndex);
+    const newQuickFilters = new Map(quickFilters);
+    const isChanged = this.applyQuickFilter(modelIndex, value, newQuickFilters);
+    // When controlled, local state can lag the parent (e.g. Escape restoring
+    // the original value before the typed value has echoed back), so always
+    // forward the input; the parent decides what changed
+    if (isChanged || isQuickFiltersControlled) {
+      this.requestQuickFiltersChange(newQuickFilters);
+    }
   }
 
   handleFilterBarDone(setGridFocus = true, defocusInput = true): void {
@@ -3925,6 +3954,7 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       quickFilters,
       advancedFilters,
       selectDistinctColumns,
+      columnHeaderGroups,
     } = this.state;
 
     const { columns } = model;
@@ -3977,6 +4007,27 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
           this.setState({ advancedFilters: newAdvancedFilters });
         }
       }
+      const newColumnHeaderGroups =
+        IrisGridUtils.removeMissingColumnsFromColumnHeaderGroups(
+          columnHeaderGroups,
+          name =>
+            !removedColumnNames.includes(name) &&
+            model.getColumnIndexByName(name) != null
+        );
+      if (
+        newColumnHeaderGroups.length !== columnHeaderGroups.length ||
+        newColumnHeaderGroups.some(
+          (group, i) => group !== columnHeaderGroups[i]
+        )
+      ) {
+        log.debug(`removing removed custom columns from header groups...`);
+        this.setState({
+          columnHeaderGroups: IrisGridUtils.parseColumnHeaderGroups(
+            model,
+            newColumnHeaderGroups
+          ).groups,
+        });
+      }
       if (!deepEqual(movedColumns, newMovedColumns)) {
         log.debug(
           `change moved columns for removed custom columns`,
@@ -3993,6 +4044,12 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       }
     }
 
+    if (!deepEqual(oldCustomColumns, customColumns)) {
+      // Keep the columns the filters are keyed by until the model has the new
+      // columns. Keep the earliest, if the model hasn't changed them yet.
+      this.modelColumns ??= columns;
+    }
+
     this.setState({ customColumns });
     if (customColumns.length > 0) {
       // If there are no custom columns, the change handler never fires
@@ -4005,6 +4062,8 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     log.debug('Model columns changed');
     const { isReady } = this.state;
     if (isReady) {
+      this.remapFiltersToModelColumns();
+      this.syncColumnHeaderGroupsFromModel();
       this.updateMetrics();
 
       // Make sure stopLoading() is called after the updateMetrics call,
@@ -4012,6 +4071,64 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       this.stopLoading();
     } else {
       this.loadTableState();
+    }
+  }
+
+  /**
+   * Re-keys the filters to the model's columns after custom columns changed
+   * them. Columns can move, e.g. removing an added custom column moves the
+   * columns after it, while removing one that replaced a column moves none.
+   */
+  private remapFiltersToModelColumns(): void {
+    const oldColumns = this.modelColumns;
+    const { model } = this.props;
+    // Applying custom columns gives the model a new columns array. Changes
+    // that keep the array, e.g. freezing a column, don't complete the change.
+    if (oldColumns == null || oldColumns === model.columns) {
+      return;
+    }
+    this.modelColumns = undefined;
+    const { quickFilters, advancedFilters } = this.state;
+    const newQuickFilters = IrisGridUtils.remapFiltersToColumns(
+      quickFilters,
+      oldColumns,
+      model.columns
+    );
+    const newAdvancedFilters = IrisGridUtils.remapFiltersToColumns(
+      advancedFilters,
+      oldColumns,
+      model.columns
+    );
+    if (!deepEqual([...newQuickFilters.keys()], [...quickFilters.keys()])) {
+      log.debug('re-keying quick filters to the new columns');
+      this.requestQuickFiltersChange(newQuickFilters);
+    }
+    if (
+      !deepEqual([...newAdvancedFilters.keys()], [...advancedFilters.keys()])
+    ) {
+      log.debug('re-keying advanced filters to the new columns');
+      this.setState({ advancedFilters: newAdvancedFilters });
+    }
+  }
+
+  /**
+   * Adopts the model's column header groups when they're the same groups as
+   * this grid's, so the grid has the child column indexes the model re-parsed
+   * them with after its columns changed (e.g. a custom column was removed).
+   * Groups that differ, e.g. those of a rollup that replaced the model, are
+   * left alone so this grid's groups come back when it's removed.
+   */
+  private syncColumnHeaderGroupsFromModel(): void {
+    const { model } = this.props;
+    const { columnHeaderGroups } = this.state;
+    const modelGroups = model.columnHeaderGroups;
+    if (modelGroups === columnHeaderGroups) {
+      return;
+    }
+    const toConfig = (groups: readonly ColumnHeaderGroup[]) =>
+      groups.map(({ name, children }) => ({ name, children }));
+    if (deepEqual(toConfig(modelGroups), toConfig(columnHeaderGroups))) {
+      this.setState({ columnHeaderGroups: modelGroups });
     }
   }
 
@@ -4617,6 +4734,8 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       allColumnWidths,
       width,
       columnHeaderMaxDepth,
+      scaleX,
+      scaleY,
     } = metrics;
     const columnX = allColumnXs.get(shownColumnTooltip);
     const columnWidth = allColumnWidths.get(shownColumnTooltip);
@@ -4626,20 +4745,20 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
 
     const left =
       gridRect.left +
-      clamp(columnX + columnWidth / 2, popperMargin, width - popperMargin);
+      clamp(
+        (columnX + columnWidth / 2) * scaleX,
+        popperMargin,
+        width * scaleX - popperMargin
+      );
 
     return {
-      top: gridRect.top + (columnHeaderMaxDepth - 1) * columnHeaderHeight,
-      left:
-        gridRect.left +
-        clamp(columnX + columnWidth / 2, popperMargin, width - popperMargin),
-      bottom: gridRect.top + columnHeaderMaxDepth * columnHeaderHeight,
-      right:
-        gridRect.left +
-        clamp(columnX + columnWidth / 2, popperMargin, width - popperMargin) +
-        1,
+      top:
+        gridRect.top + (columnHeaderMaxDepth - 1) * columnHeaderHeight * scaleY,
+      left,
+      bottom: gridRect.top + columnHeaderMaxDepth * columnHeaderHeight * scaleY,
+      right: left + 1,
       width: 1,
-      height: columnHeaderHeight,
+      height: columnHeaderHeight * scaleY,
       x: left,
       y: gridRect.top,
       toJSON: () => {
@@ -5016,11 +5135,12 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     }
     const isBarFiltered = quickFilters.size !== 0 || advancedFilters.size !== 0;
     const showAdvancedFilterButton =
-      metricCalculator.getAdvancedFilterButtonCoordinates(
+      this.getAdvancedFilterCoordinates(
         focusedFilterBarColumn,
+        modelColumn,
         metricState,
         metrics
-      ) != null;
+      )?.button != null;
     return (
       <FilterInputField
         ref={this.filterInputRef}
@@ -5043,6 +5163,203 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
         debounceMs={debounceMs}
         value={value}
       />
+    );
+  }
+
+  /**
+   * Get the advanced filter menu anchor and button position for a column.
+   * This is the single gate for advanced filter UI: the calculator's menu
+   * coordinates decide whether the column has a menu at all, and a button is
+   * only offered when there is a menu for it to open.
+   * @param columnIndex The visible column index
+   * @param modelColumn The model column index
+   * @param metricState The current metric state
+   * @param metrics The grid metrics
+   * @returns The menu anchor and the button coordinates (null when the column
+   * is not filterable or has no button), or null when the column has no menu
+   */
+  private getAdvancedFilterCoordinates(
+    columnIndex: VisibleIndex,
+    modelColumn: ModelIndex,
+    metricState: IrisGridMetricState,
+    metrics: GridMetrics
+  ): {
+    menu: { x: number; y: number; width: number; height: number };
+    button: { x: number; y: number } | null;
+  } | null {
+    const { model } = this.props;
+    const { metricCalculator } = this.state;
+    if (
+      !metricCalculator
+        .getAdvancedFilterColumns(metricState, metrics)
+        .includes(columnIndex)
+    ) {
+      return null;
+    }
+    const menu = metricCalculator.getAdvancedFilterMenuCoordinates(
+      columnIndex,
+      metricState,
+      metrics
+    );
+    if (menu == null) {
+      return null;
+    }
+    const button = model.isFilterable(modelColumn)
+      ? metricCalculator.getAdvancedFilterButtonCoordinates(
+          columnIndex,
+          metricState,
+          metrics
+        )
+      : null;
+    return { menu, button };
+  }
+
+  /**
+   * Render the advanced filter button shown in the filter bar for a column.
+   * The button is only rendered when the column is hovered, focused, or has an advanced filter set.
+   * @param columnIndex The visible column index
+   * @param modelColumn The model column index
+   * @param coordinates Top-left coordinates of the button
+   * @returns The button container element
+   */
+  private getAdvancedFilterButton(
+    columnIndex: VisibleIndex,
+    modelColumn: ModelIndex,
+    coordinates: { x: number; y: number }
+  ): ReactElement {
+    const { advancedFilters, hoverAdvancedFilter, focusedFilterBarColumn } =
+      this.state;
+    const { x, y } = coordinates;
+    const style: CSSProperties = {
+      position: 'absolute',
+      top: y,
+      left: x,
+    };
+    const isFilterSet = advancedFilters.get(modelColumn) != null;
+    const isFilterVisible =
+      columnIndex === hoverAdvancedFilter ||
+      columnIndex === focusedFilterBarColumn ||
+      isFilterSet;
+
+    return (
+      <div
+        className={classNames('advanced-filter-button-container', {
+          hidden: !isFilterVisible,
+        })}
+        key={columnIndex}
+        style={style}
+      >
+        {isFilterVisible && (
+          <Button
+            kind="ghost"
+            className={classNames('btn-link-icon advanced-filter-button', {
+              'filter-set': isFilterSet,
+            })}
+            onClick={() => {
+              this.setState({
+                shownAdvancedFilter: columnIndex,
+                maximizedAdvancedFilter: null,
+              });
+            }}
+            onContextMenu={event => {
+              this.grid?.handleContextMenu(event);
+            }}
+            onMouseEnter={() => {
+              this.setState({ hoverAdvancedFilter: columnIndex });
+            }}
+            onMouseLeave={() => {
+              this.setState({ hoverAdvancedFilter: null });
+            }}
+          >
+            <div className="fa-layers">
+              <FontAwesomeIcon icon={dhFilterFilled} className="filter-solid" />
+              <FontAwesomeIcon icon={vsFilter} className="filter-light" />
+            </div>
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  /**
+   * Render the advanced filter menu popper for a column.
+   * The popper is always rendered so it can transition between shown and hidden.
+   * @param columnIndex The visible column index
+   * @param modelColumn The model column index
+   * @param coordinates Box the popper is anchored to
+   * @returns The menu container element, or null if the column is missing from the model
+   */
+  getAdvancedFilterMenu(
+    columnIndex: VisibleIndex,
+    modelColumn: ModelIndex,
+    coordinates: { x: number; y: number; width: number; height: number }
+  ): ReactElement | null {
+    const { model } = this.props;
+    const {
+      advancedFilters,
+      formatter,
+      shownAdvancedFilter,
+      maximizedAdvancedFilter,
+    } = this.state;
+
+    const column = model.columns[modelColumn];
+    if (column == null) {
+      // Grid metrics is likely out of sync with model
+      log.warn(
+        `Column does not exist at index ${modelColumn} for column array of length ${model.columns.length}`
+      );
+      return null;
+    }
+
+    const { x, y, width, height } = coordinates;
+    const style: CSSProperties = {
+      position: 'absolute',
+      top: y,
+      left: x,
+      width,
+      height,
+    };
+    const { options: advancedFilterOptions } =
+      advancedFilters.get(modelColumn) ?? {};
+    const sort = TableUtils.getSortForColumn(model.sort, column.name);
+    const sortDirection = sort ? sort.direction : null;
+    if (!isSortDirection(sortDirection)) {
+      throw new Error(`Invalid sort direction: ${sortDirection}`);
+    }
+    const isShown = shownAdvancedFilter === columnIndex;
+    const isMaximized = isShown && maximizedAdvancedFilter === columnIndex;
+
+    return (
+      <div
+        key={columnIndex}
+        className="advanced-filter-menu-container"
+        style={style}
+      >
+        <Popper
+          className="advanced-filter-menu-popper"
+          isMaximized={isMaximized}
+          onEntered={this.getAdvancedMenuOpenedHandler(columnIndex)}
+          onExited={() => {
+            this.handleAdvancedMenuClosed(columnIndex);
+          }}
+          isShown={isShown}
+          interactive
+          closeOnBlur
+          options={{
+            positionFixed: true,
+          }}
+        >
+          {this.getCachedAdvancedFilterMenuActions(
+            model,
+            column,
+            advancedFilterOptions,
+            sortDirection,
+            formatter,
+            isMaximized,
+            this.getAdvancedMenuToggleMaximizeHandler(columnIndex)
+          )}
+        </Popper>
+      </div>
     );
   }
 
@@ -5080,9 +5397,6 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       loadingCancelShown,
       loadingBlocksGrid,
       shownColumnTooltip,
-      hoverAdvancedFilter,
-      shownAdvancedFilter,
-      maximizedAdvancedFilter,
       hoverSelectColumn,
       quickFilters,
       advancedFilters,
@@ -5236,179 +5550,45 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
     }
 
     const filterBar = [];
-    if (metrics && isFilterBarShown) {
-      const metricState = this.getMetricState();
-
-      // Advanced Filter buttons
-      const { visibleColumns } = metrics;
-
-      for (let i = 0; i < visibleColumns.length; i += 1) {
-        const columnIndex = visibleColumns[i];
-        const modelColumn = this.getModelColumn(columnIndex);
-
-        if (modelColumn != null) {
-          const isFilterable = model.isFilterable(modelColumn);
-          const buttonCoordinates =
-            isFilterable && metricState
-              ? metricCalculator.getAdvancedFilterButtonCoordinates(
-                  columnIndex,
-                  metricState,
-                  metrics
-                )
-              : null;
-          if (buttonCoordinates != null) {
-            const { x, y } = buttonCoordinates;
-            const style: CSSProperties = {
-              position: 'absolute',
-              top: y,
-              left: x,
-            };
-            const advancedFilter = advancedFilters.get(modelColumn);
-            const isFilterSet = advancedFilter != null;
-            const isFilterVisible =
-              columnIndex === hoverAdvancedFilter ||
-              columnIndex === focusedFilterBarColumn ||
-              isFilterSet;
-            const element = (
-              <div
-                className={classNames('advanced-filter-button-container', {
-                  hidden: !isFilterVisible,
-                })}
-                key={columnIndex}
-                style={style}
-              >
-                {isFilterVisible && (
-                  <Button
-                    kind="ghost"
-                    className={classNames(
-                      'btn-link-icon advanced-filter-button',
-                      {
-                        'filter-set': isFilterSet,
-                      }
-                    )}
-                    onClick={() => {
-                      this.setState({
-                        shownAdvancedFilter: columnIndex,
-                        maximizedAdvancedFilter: null,
-                      });
-                    }}
-                    onContextMenu={event => {
-                      this.grid?.handleContextMenu(event);
-                    }}
-                    onMouseEnter={() => {
-                      this.setState({ hoverAdvancedFilter: columnIndex });
-                    }}
-                    onMouseLeave={() => {
-                      this.setState({ hoverAdvancedFilter: null });
-                    }}
-                  >
-                    <div className="fa-layers">
-                      <FontAwesomeIcon
-                        icon={dhFilterFilled}
-                        className="filter-solid"
-                      />
-                      <FontAwesomeIcon
-                        icon={vsFilter}
-                        className="filter-light"
-                      />
-                    </div>
-                  </Button>
-                )}
-              </div>
-            );
-            filterBar.push(element);
-          }
-        }
-      }
-    }
     const advancedFilterMenus = [];
     if (metrics) {
-      const {
-        gridX,
-        visibleColumns,
-        allColumnXs,
-        allColumnWidths,
-        columnHeaderHeight,
-      } = metrics;
-      for (let i = 0; i < visibleColumns.length; i += 1) {
-        const columnIndex = visibleColumns[i];
-        const columnX = allColumnXs.get(columnIndex);
-        const columnWidth = allColumnWidths.get(columnIndex);
-        if (columnX != null && columnWidth != null && columnWidth > 0) {
-          const xColumnHeader = gridX + columnX;
-          const xFilterBar = gridX + columnX + columnWidth - 20;
-          const style: CSSProperties = isFilterBarShown
-            ? {
-                position: 'absolute',
-                top: columnHeaderHeight,
-                left: xFilterBar,
-                width: 20,
-                height: theme.filterBarHeight,
-              }
-            : {
-                position: 'absolute',
-                top: 0,
-                left: xColumnHeader,
-                width: columnWidth,
-                height: columnHeaderHeight,
-              };
+      const metricState = this.getMetricState();
+      if (metricState != null) {
+        const advancedFilterColumns = metricCalculator.getAdvancedFilterColumns(
+          metricState,
+          metrics
+        );
+
+        for (let i = 0; i < advancedFilterColumns.length; i += 1) {
+          const columnIndex = advancedFilterColumns[i];
           const modelColumn = this.getModelColumn(columnIndex);
           if (modelColumn != null) {
-            const column = model.columns[modelColumn];
-            if (column == null) {
-              // Grid metrics is likely out of sync with model
-              log.warn(
-                `Column does not exist at index ${modelColumn} for column array of length ${model.columns.length}`
-              );
-              // eslint-disable-next-line no-continue
-              continue;
-            }
-            const advancedFilter = advancedFilters.get(modelColumn);
-            const { options: advancedFilterOptions } = advancedFilter || {};
-            const sort = TableUtils.getSortForColumn(model.sort, column.name);
-
-            const sortDirection = sort ? sort.direction : null;
-            if (!isSortDirection(sortDirection)) {
-              throw new Error(`Invalid sort direction: ${sortDirection}`);
-            }
-
-            const element = (
-              <div
-                key={columnIndex}
-                className="advanced-filter-menu-container"
-                style={style}
-              >
-                <Popper
-                  className="advanced-filter-menu-popper"
-                  isMaximized={
-                    shownAdvancedFilter === columnIndex &&
-                    maximizedAdvancedFilter === columnIndex
-                  }
-                  onEntered={this.getAdvancedMenuOpenedHandler(columnIndex)}
-                  onExited={() => {
-                    this.handleAdvancedMenuClosed(columnIndex);
-                  }}
-                  isShown={shownAdvancedFilter === columnIndex}
-                  interactive
-                  closeOnBlur
-                  options={{
-                    positionFixed: true,
-                  }}
-                >
-                  {this.getCachedAdvancedFilterMenuActions(
-                    model,
-                    column,
-                    advancedFilterOptions,
-                    sortDirection,
-                    formatter,
-                    shownAdvancedFilter === columnIndex &&
-                      maximizedAdvancedFilter === columnIndex,
-                    this.getAdvancedMenuToggleMaximizeHandler(columnIndex)
-                  )}
-                </Popper>
-              </div>
+            const coordinates = this.getAdvancedFilterCoordinates(
+              columnIndex,
+              modelColumn,
+              metricState,
+              metrics
             );
-            advancedFilterMenus.push(element);
+            if (coordinates != null) {
+              const menu = this.getAdvancedFilterMenu(
+                columnIndex,
+                modelColumn,
+                coordinates.menu
+              );
+              if (menu != null) {
+                advancedFilterMenus.push(menu);
+              }
+
+              if (isFilterBarShown && coordinates.button != null) {
+                filterBar.push(
+                  this.getAdvancedFilterButton(
+                    columnIndex,
+                    modelColumn,
+                    coordinates.button
+                  )
+                );
+              }
+            }
           }
         }
       }

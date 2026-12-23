@@ -3,6 +3,30 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.0.0-beta.0](https://github.com/deephaven/web-client-ui/compare/v1.35.0...v2.0.0-beta.0) (2026-12-23)
+
+**Note:** Version bump only for package @deephaven/redux
+
+## [1.35.0](https://github.com/deephaven/web-client-ui/compare/v1.34.3...v1.35.0) (2026-12-02)
+
+**Note:** Version bump only for package @deephaven/redux
+
+## [1.34.0](https://github.com/deephaven/web-client-ui/compare/v1.33.2...v1.34.0) (2026-11-18)
+
+**Note:** Version bump only for package @deephaven/redux
+
+## [1.33.0](https://github.com/deephaven/web-client-ui/compare/v1.32.0...v1.33.0) (2026-10-28)
+
+### Bug Fixes
+
+- Use unknown extra arg type in redux workspace thunks ([#2779](https://github.com/deephaven/web-client-ui/issues/2779)) ([c3a9bde](https://github.com/deephaven/web-client-ui/commit/c3a9bdea6ec36500900af6c89dabf4fdc23ddcf2))
+
+## [1.32.0](https://github.com/deephaven/web-client-ui/compare/v1.31.0...v1.32.0) (2026-10-19)
+
+### Features
+
+- DH-23321: Persist Browser Logs to IndexedDB ([#2770](https://github.com/deephaven/web-client-ui/issues/2770)) ([c4c0bdd](https://github.com/deephaven/web-client-ui/commit/c4c0bdd521c3856d71b97ef25fd743fb7eba4523))
+
 ## [1.29.0](https://github.com/deephaven/web-client-ui/compare/v1.28.1...v1.29.0) (2026-09-11)
 
 **Note:** Version bump only for package @deephaven/redux

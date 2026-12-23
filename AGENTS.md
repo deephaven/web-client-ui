@@ -4,7 +4,7 @@ This file provides guidance to agents when working with code in this repository.
 
 ## Repo shape
 
-Lerna + npm workspaces monorepo with ~38 packages under `packages/*`. Nx is used only for build caching (see `nx.json`). Node 24 / npm 11 (`.nvmrc`). Most packages are libraries built with Babel + Sass; the four apps (`code-studio`, `embed-widget`, `embed-chart`, `embed-grid`) are built with Vite.
+Lerna + npm workspaces monorepo with ~38 packages under `packages/*`. Nx is used only for build caching (see `nx.json`). Node 24 / npm 11 (`.nvmrc`). Most packages are libraries built with Babel (which also copies their plain CSS to `dist/` via `--copy-files`); the four apps (`code-studio`, `embed-widget`, `embed-chart`, `embed-grid`) are built with Vite.
 
 The web UI does not work standalone — it requires a `deephaven-core` server on port 10000 (override with `VITE_PROXY_URL` in `packages/<app>/.env.local`). For E2E, core must run with anonymous auth and `-Ddeephaven.application.dir=tests/docker-scripts/data/app.d` (see README's E2E section).
 
@@ -21,6 +21,34 @@ The web UI does not work standalone — it requires a `deephaven-core` server on
 - `npm run e2e` / `npm run e2e:headed` — Playwright; requires `localhost:4000/ide/` reachable and core running. `npm run e2e:docker` builds a prod image and runs everything in docker. Snapshots are Linux-only — update CI snapshots with `npm run e2e:update-ci-snapshots`.
 - `npm run docs` — build each package's `docs/` folder into `build/docs` for publishing. A fenced block with the info string `{autodoc} SymbolName` is replaced with API reference generated from the JSDoc of that package export (see `scripts/build-docs.mjs`).
 - `DH_LOG_LEVEL=4 npm test` — enable `@deephaven/log` output in tests (suppressed by default in `jest.setup.ts`).
+
+## Running the UI in an agent session
+
+Use this to try a UI change by hand. In cloud sessions, `.github/workflows/copilot-setup-steps.yml` has already run `npm ci` and `build:necessary` and installed the Playwright browsers, and Docker is available. Start both servers as background processes and leave them running while you iterate:
+
+```
+docker compose -f tests/docker-scripts/docker-compose.yml \
+  -f tests/docker-scripts/docker-compose.agent.yml up -d --wait dhc-server
+npm run start:app
+```
+
+- The first command starts `deephaven-core` (`ghcr.io/deephaven/server:edge`) on `localhost:10000`, with anonymous auth and the E2E app.d data.
+- `npm run start:app` starts the Vite dev server for `code-studio` on `:4000`, proxying the JS API to `VITE_PROXY_URL`. It resolves `@deephaven/*` packages from source, so edits hot-reload without `npm run types` or `build:packages`.
+- Open `http://localhost:4000/ide/` with the Playwright browser tools to interact, take screenshots, and read console errors.
+- Run `docker logs dhc-server` to see core-side errors. When finished, run the same `docker compose` files with `down`.
+- E2E runs use the production build instead of the dev server; see `.github/instructions/playwright.instructions.md`.
+
+On a developer machine, `:10000` is often taken by the developer's own core (which may require a login), and the `dhc-server` container name by another worktree. Don't stop or reuse those; start a separate anonymous core and point the dev server at it. Process env overrides the app's `.env` files:
+
+```
+export DHC_HOST_PORT=10002 DHC_CONTAINER_NAME=dhc-server-10002
+docker compose -p dhc-10002 -f tests/docker-scripts/docker-compose.yml \
+  -f tests/docker-scripts/docker-compose.agent.yml up -d --wait dhc-server
+VITE_PROXY_URL=http://localhost:10002 PORT=4002 npm run start:app
+# when finished
+docker compose -p dhc-10002 -f tests/docker-scripts/docker-compose.yml \
+  -f tests/docker-scripts/docker-compose.agent.yml down
+```
 
 ## Architecture
 
@@ -44,6 +72,15 @@ The web UI does not work standalone — it requires a `deephaven-core` server on
 - Lerna versioning is conventional-commits driven; release notes and CHANGELOGs are generated automatically.
 - ESLint extends Airbnb + React; Prettier and Stylelint are wired through `@deephaven/prettier-config` and `@deephaven/stylelint-config`. Run `npm run test:lint` rather than calling eslint/stylelint directly so caching works.
 - New packages: copy `embed-widget` for an app, `components` for a library, then add to root `tsconfig.json` references if it needs to participate in `npm run types`.
+- Design docs in `plans/` and package `docs/` ship with the PR that implements them. Before requesting review, update them to describe the final implementation, not earlier designs.
+
+### Styles
+
+- Styles are plain CSS with native nesting. Shared design tokens (`--dh-spacer-*`, `--dh-border-radius`, `--dh-transition*`, `--dh-font-*`, `--dh-z-index-*`, `--dh-input-*`, `--dh-btn-*`, …) are defined in `packages/components/styles/BaseStyleSheet.css`, theme colors are `--dh-color-*`. Use them instead of hard-coded values.
+- A value used once in a file can stay hard-coded. A value used more than once in a file becomes a custom property.
+- Constants local to a component are custom properties declared on the component's root selector, not `:root`. Only tokens shared across components go on `:root`, prefixed `--dh-`.
+- Packages ship CSS as written (Babel copies it to `dist/`). The apps' Vite builds minify CSS with Lightning CSS (`build.cssMinify`), which also adds prefixes and lowers syntax only as needed for the browserslist targets (`build.cssTarget`).
+- Do not combine the `font` shorthand with `font-feature-settings` or `font-variant-*` in one rule: Lightning CSS moves the shorthand after them, and the shorthand resets them. Use longhands instead.
 
 ### Code Commenting Rules
 
@@ -51,3 +88,8 @@ The web UI does not work standalone — it requires a `deephaven-core` server on
 - **Describe current functionality:** Do not describe previous bugs in production code.
 - **Comment the "why":** Explain the underlying business logic, non-obvious constraints, or the specific problem the code is solving if necessary.
 - **Keep it functional:** Assume the developer reading the code already understands the programming language and general architecture of the application. Only comment when necessary.
+
+## Task-specific policies
+
+- Fixing a flaky Playwright test (issues labeled `auto-investigate`): see `.github/instructions/playwright.instructions.md`.
+- Cherry-picking changes from `main` into a `release/*` branch: see `.github/skills/release-backport/SKILL.md`.

@@ -9,7 +9,10 @@ import {
 import GridRenderer from './GridRenderer';
 import { type GridRenderState } from './GridRendererTypes';
 import { type GridColor } from './GridTheme';
-import memoizeClear from './memoizeClear';
+import fastMemoize, {
+  CELL_CACHE_SIZE,
+  MAX_HASHED_STRING_LENGTH,
+} from './fastMemoize';
 
 export type CellRenderType = 'text' | 'dataBar';
 
@@ -42,11 +45,13 @@ abstract class CellRenderer {
     const columnWidth = getOrThrow(allColumnWidths, firstColumn);
     const rowY = getOrThrow(allRowYs, row);
     const rowHeight = getOrThrow(allRowHeights, row);
-    if (!isExpandableGridModel(model) || !model.isRowExpandable(row)) {
+    // Metrics can be reused for a frame drawn after the model data updates,
+    // so the metrics decide which rows have a tree marker rather than the model.
+    const treeBox = visibleRowTreeBoxes.get(row);
+    if (!isExpandableGridModel(model) || treeBox == null) {
       return;
     }
 
-    const treeBox = getOrThrow(visibleRowTreeBoxes, row);
     const color =
       mouseX != null &&
       mouseY != null &&
@@ -86,7 +91,7 @@ abstract class CellRenderer {
     context.fillText(markerText, textX, textY);
   }
 
-  getCachedTruncatedString = memoizeClear(
+  private cachedTruncateToWidth = fastMemoize(
     (
       context: CanvasRenderingContext2D,
       text: string,
@@ -103,8 +108,36 @@ abstract class CellRenderer {
         fontWidthUpper,
         truncationChar
       ),
-    { max: 10000 }
+    CELL_CACHE_SIZE
   );
+
+  getCachedTruncatedString = (
+    context: CanvasRenderingContext2D,
+    text: string,
+    width: number,
+    fontWidthLower?: number,
+    fontWidthUpper?: number,
+    truncationChar?: string
+  ): string => {
+    // Truncation never reads past the most characters that fit, so a very long
+    // text is cut down to that before it is used as a cache key. The extra
+    // character keeps it longer than what fits, so it is still truncated.
+    const key =
+      text.length > MAX_HASHED_STRING_LENGTH
+        ? text.slice(
+            0,
+            GridRenderer.getMaxTruncatedLength(width, fontWidthLower) + 1
+          )
+        : text;
+    return this.cachedTruncateToWidth(
+      context,
+      key,
+      width,
+      fontWidthLower,
+      fontWidthUpper,
+      truncationChar
+    );
+  };
 }
 
 export default CellRenderer;

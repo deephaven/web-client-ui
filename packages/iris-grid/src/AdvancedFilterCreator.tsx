@@ -34,7 +34,7 @@ import type { dh } from '@deephaven/jsapi-types';
 import { nanoid } from 'nanoid';
 import AdvancedFilterCreatorFilterItem from './AdvancedFilterCreatorFilterItem';
 import AdvancedFilterCreatorSelectValue from './AdvancedFilterCreatorSelectValue';
-import './AdvancedFilterCreator.scss';
+import './AdvancedFilterCreator.css';
 import type IrisGridModel from './IrisGridModel';
 import { type AdvancedFilterOptions } from './CommonTypes';
 
@@ -433,10 +433,15 @@ class AdvancedFilterCreator extends PureComponent<
     const { column, onFilterChange, model, tableUtils } = this.props;
     const { formatter } = model;
 
-    const items = filterItems.filter(
-      ({ selectedType, value }) =>
-        selectedType != null && value != null && value !== ''
-    ) as FilterItem[];
+    const items = filterItems
+      .filter(
+        ({ selectedType, value }) =>
+          selectedType != null && value != null && value !== ''
+      )
+      .map(({ selectedType, value }) => ({
+        selectedType,
+        value,
+      })) as FilterItem[];
 
     const operators = filterOperators
       .filter(
