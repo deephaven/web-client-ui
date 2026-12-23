@@ -49,6 +49,7 @@ import {
   type IrisGridViewProps,
   type TableOptionsTransform,
   type IrisGridModelTransform,
+  DEFAULT_AGGREGATION_SETTINGS,
 } from '@deephaven/iris-grid';
 import {
   type RowDataMap,
@@ -402,7 +403,7 @@ export class IrisGridPanel extends PureComponent<
 
       // State is hydrated from panel state when table is loaded
       advancedFilters: new Map(),
-      aggregationSettings: { aggregations: [], showOnTop: false },
+      aggregationSettings: DEFAULT_AGGREGATION_SETTINGS,
       advancedSettings: new Map(AdvancedSettings.DEFAULTS),
       customColumns: [],
       customColumnFormatMap: new Map(),

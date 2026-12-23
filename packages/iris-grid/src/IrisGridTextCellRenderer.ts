@@ -27,6 +27,92 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
     super.drawCellContent(context, state, column, row);
   }
 
+  /**
+   * Draw a totals cell with a muted label naming its aggregation. The label is
+   * at the left of the cell, and the value keeps the column's alignment in the
+   * rest of the cell.
+   * @param context The canvas rendering context
+   * @param state The render state
+   * @param column The visible column
+   * @param row The visible row
+   * @param labels The labels from longest to shortest. The first that fits
+   * beside the value is used. Otherwise the last is used, and the value is
+   * truncated if necessary.
+   */
+  drawTotalsCellContent(
+    context: CanvasRenderingContext2D,
+    state: IrisGridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex,
+    labels: readonly string[]
+  ): void {
+    const { metrics, model, theme } = state;
+    const { fontWidthsLower, fontWidthsUpper, modelColumns, modelRows } =
+      metrics;
+    const { cellHorizontalPadding: gap, nullStringColor, textColor } = theme;
+    const modelColumn = getOrThrow(modelColumns, column);
+    const modelRow = getOrThrow(modelRows, row);
+    const textAlign = model.textAlignForCell(modelColumn, modelRow) || 'left';
+    const { width, x, y } = GridUtils.getTextRenderMetrics(state, column, row);
+    let left = x;
+    if (textAlign === 'right') {
+      left = x - width;
+    } else if (textAlign === 'center') {
+      left = x - width * 0.5;
+    }
+
+    const text = model.textForCell(modelColumn, modelRow);
+    const font = this.getCellFont(state, column, row);
+    const isThemeFont = font === theme.font;
+    if (!isThemeFont) {
+      context.font = font;
+    }
+    const valueWidth = text !== '' ? context.measureText(text).width + gap : 0;
+    if (!isThemeFont) {
+      context.font = theme.font;
+    }
+
+    // The last label is drawn even if it doesn't fit, as a value without a
+    // label could be mistaken for a different aggregation
+    const label =
+      labels.find(
+        option => context.measureText(option).width + valueWidth <= width
+      ) ?? labels[labels.length - 1];
+    context.textAlign = 'left';
+    context.fillStyle = nullStringColor;
+    context.fillText(label, left, y);
+
+    const textLeft = left + context.measureText(label).width + gap;
+    const textWidth = left + width - textLeft;
+    if (text === '' || textWidth <= 0) {
+      return;
+    }
+    if (!isThemeFont) {
+      context.font = font;
+    }
+    const truncatedText = this.getCachedTruncatedString(
+      context,
+      text,
+      textWidth,
+      fontWidthsLower.get(font),
+      fontWidthsUpper.get(font),
+      model.truncationCharForCell(modelColumn, modelRow)
+    );
+    let textX = textLeft;
+    if (textAlign === 'right') {
+      textX = textLeft + textWidth;
+    } else if (textAlign === 'center') {
+      textX = textLeft + textWidth * 0.5;
+    }
+    context.textAlign = textAlign;
+    context.fillStyle =
+      model.colorForCell(modelColumn, modelRow, theme) || textColor;
+    context.fillText(truncatedText, textX, y);
+    if (!isThemeFont) {
+      context.font = theme.font;
+    }
+  }
+
   // Null and empty strings are drawn in italics
   getCellFont(
     state: IrisGridRenderState,

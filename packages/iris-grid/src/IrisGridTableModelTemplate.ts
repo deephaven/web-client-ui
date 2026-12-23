@@ -1,6 +1,7 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint class-methods-use-this: "off" */
 import memoize from 'memoize-one';
+import deepEqual from 'fast-deep-equal';
 import throttle from 'lodash.throttle';
 import {
   type DeletableGridModel,
@@ -36,6 +37,11 @@ import AggregationOperation from './sidebar/aggregations/AggregationOperation';
 import IrisGridUtils from './IrisGridUtils';
 import MissingKeyError from './MissingKeyError';
 import {
+  type CompactTotalsRow,
+  getCompactTotalsRows,
+  getTotalsLabels,
+} from './TotalsLayout';
+import {
   type ColumnName,
   type UITotalsTableConfig,
   type UIRow,
@@ -50,6 +56,30 @@ import { isColumnHeaderGroup } from './ColumnHeaderGroup';
 import { GridCommitError } from './GridCommitError';
 
 const log = Log.module('IrisGridTableModelTemplate');
+
+/**
+ * Check if two totals configs differ only in how the totals are displayed, so
+ * the same totals table still has the data for both
+ */
+function isDisplayOnlyTotalsChange(
+  a: UITotalsTableConfig,
+  b: UITotalsTableConfig
+): boolean {
+  const {
+    compactLayout: aCompactLayout = false,
+    labelStyle: aLabelStyle,
+    ...aQuery
+  } = a;
+  const {
+    compactLayout: bCompactLayout = false,
+    labelStyle: bLabelStyle,
+    ...bQuery
+  } = b;
+  return (
+    (aCompactLayout !== bCompactLayout || aLabelStyle !== bLabelStyle) &&
+    deepEqual(aQuery, bQuery)
+  );
+}
 
 const SET_VIEWPORT_THROTTLE = 150;
 const APPLY_VIEWPORT_THROTTLE = 0;
@@ -455,8 +485,65 @@ class IrisGridTableModelTemplate<
       // Table size can be negative if the table isn't ready yet
       Math.max(this.table.size, 0) +
       this.pendingNewRowCount +
-      (this.totals?.operationOrder?.length ?? 0)
+      this.totalsRowCount
     );
+  }
+
+  private getCachedCompactTotalsRows = memoize(getCompactTotalsRows);
+
+  /** The compact arrangement of the totals rows, or null if each operation has its own row */
+  private get compactTotalsRows(): readonly CompactTotalsRow[] | null {
+    if (this.totals?.compactLayout !== true) {
+      return null;
+    }
+    return this.getCachedCompactTotalsRows(
+      this.totals.operationMap,
+      this.totals.operationOrder
+    );
+  }
+
+  private get totalsRowCount(): number {
+    return (
+      this.compactTotalsRows?.length ?? this.totals?.operationOrder?.length ?? 0
+    );
+  }
+
+  private getCachedCompactTotalsData = memoize(
+    (
+      totalsDataMap: Map<string, R>,
+      compactTotalsRows: readonly CompactTotalsRow[]
+    ): R[] =>
+      compactTotalsRows.map(compactRow => {
+        const data = new Map<ModelIndex, CellData>();
+        compactRow.forEach((operation, name) => {
+          const columnIndex = this.getColumnIndexByName(name);
+          const cellData =
+            columnIndex != null
+              ? totalsDataMap.get(operation)?.data.get(columnIndex)
+              : undefined;
+          if (columnIndex != null && cellData != null) {
+            data.set(columnIndex, cellData);
+          }
+        });
+        return { data } as unknown as R;
+      })
+  );
+
+  /**
+   * Get the operation shown in a totals cell
+   * @param x The model column
+   * @param totalsRow The row within the totals rows
+   * @returns The operation, or undefined if the cell is blank
+   */
+  private totalsOperation(
+    x: ModelIndex,
+    totalsRow: ModelIndex
+  ): AggregationOperation | undefined {
+    const { compactTotalsRows } = this;
+    if (compactTotalsRows != null) {
+      return compactTotalsRows[totalsRow]?.get(this.columns[x]?.name);
+    }
+    return this.totals?.operationOrder[totalsRow];
   }
 
   get pendingDataErrors(): PendingDataErrorMap {
@@ -530,12 +617,12 @@ class IrisGridTableModelTemplate<
   get floatingBottomRowCount(): number {
     return this.totals != null && this.totals.showOnTop
       ? 0
-      : this.totals?.operationOrder?.length ?? 0;
+      : this.totalsRowCount;
   }
 
   get floatingTopRowCount(): number {
     return this.totals != null && this.totals.showOnTop
-      ? this.totals?.operationOrder?.length ?? 0
+      ? this.totalsRowCount
       : 0;
   }
 
@@ -769,6 +856,13 @@ class IrisGridTableModelTemplate<
   }
 
   tooltipForCell(column: ModelIndex, row: ModelIndex): string | null {
+    const totalsRow = this.totalsRow(row);
+    if (totalsRow != null && this.compactTotalsRows != null) {
+      const operation = this.totalsOperation(column, totalsRow);
+      return operation != null
+        ? `${operation} of ${this.columns[column].name}`
+        : null;
+    }
     if (TableUtils.isDateType(this.columns[column].type)) {
       return this.displayString(
         this.valueForCell(column, row),
@@ -833,10 +927,24 @@ class IrisGridTableModelTemplate<
 
   textForRowFooter(y: ModelIndex): string {
     const totalsRow = this.totalsRow(y);
-    if (totalsRow != null && this.totals) {
+    // Compact rows can mix operations, so they have no single name
+    if (totalsRow != null && this.totals && this.compactTotalsRows == null) {
       return this.totals.operationOrder[totalsRow];
     }
     return '';
+  }
+
+  totalsLabelsForCell(x: ModelIndex, y: ModelIndex): readonly string[] | null {
+    const totalsRow = this.totalsRow(y);
+    if (totalsRow == null || this.compactTotalsRows == null) {
+      return null;
+    }
+    const operation = this.totalsOperation(x, totalsRow);
+    if (operation == null) {
+      return null;
+    }
+    const labels = getTotalsLabels(operation, this.totals?.labelStyle);
+    return labels.length > 0 ? labels : null;
   }
 
   private getMemoizedInitialMovedColumns = memoize(
@@ -1052,10 +1160,18 @@ class IrisGridTableModelTemplate<
   }
 
   row(y: ModelIndex): R | null {
-    const totalsRowCount = this.totals?.operationOrder?.length ?? 0;
+    const { totalsRowCount } = this;
     const showOnTop = this.totals?.showOnTop ?? false;
     const totalsRow = this.totalsRow(y);
     if (totalsRow != null) {
+      const { compactTotalsRows, totalsDataMap } = this;
+      if (compactTotalsRows != null) {
+        return totalsDataMap != null
+          ? this.getCachedCompactTotalsData(totalsDataMap, compactTotalsRows)[
+              totalsRow
+            ] ?? null
+          : null;
+      }
       const operation = this.totals?.operationOrder[totalsRow];
       assertNotNull(operation);
       return this.totalsDataMap?.get(operation) ?? null;
@@ -1080,7 +1196,10 @@ class IrisGridTableModelTemplate<
   sourceColumn(column: ModelIndex, row: ModelIndex): DhType.Column {
     const totalsRow = this.totalsRow(row);
     if (totalsRow != null) {
-      const operation = this.totals?.operationOrder[totalsRow];
+      const operation = this.totalsOperation(column, totalsRow);
+      if (operation == null) {
+        return this.columns[column];
+      }
       const defaultOperation =
         this.totals?.defaultOperation ?? AggregationOperation.SUM;
       const tableColumn = this.columns[column];
@@ -1110,7 +1229,7 @@ class IrisGridTableModelTemplate<
    * @returns The row within the totals table if it's a totals row, null otherwise
    */
   totalsRow(y: ModelIndex): ModelIndex | null {
-    const totalsRowCount = this.totals?.operationOrder?.length ?? 0;
+    const { totalsRowCount } = this;
     const showOnTop = this.totals?.showOnTop ?? false;
     const totalsRow = showOnTop ? y : y - this.table.size;
     if (totalsRow >= 0 && totalsRow < totalsRowCount) {
@@ -1461,8 +1580,21 @@ class IrisGridTableModelTemplate<
       return;
     }
 
+    const previousTotals = this.totals;
     this.totals = totalsConfig;
     this.formattedStringData = [];
+
+    // The same totals table still has the data when only the layout or labels change
+    if (
+      previousTotals != null &&
+      totalsConfig != null &&
+      this.totalsTablePromise == null &&
+      this.totalsTable != null &&
+      isDisplayOnlyTotalsChange(previousTotals, totalsConfig)
+    ) {
+      this.dispatchEvent(new EventShimCustomEvent(IrisGridModel.EVENT.UPDATED));
+      return;
+    }
 
     if (this.totalsTablePromise != null) {
       this.totalsTablePromise.cancel();

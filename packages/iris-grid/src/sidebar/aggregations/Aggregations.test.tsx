@@ -2,7 +2,10 @@ import React from 'react';
 import { render, type RenderResult, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { dh as DhType } from '@deephaven/jsapi-types';
-import Aggregations, { type Aggregation } from './Aggregations';
+import Aggregations, {
+  type Aggregation,
+  type AggregationSettings,
+} from './Aggregations';
 import AggregationOperation from './AggregationOperation';
 import { SELECTABLE_OPTIONS } from './AggregationUtils';
 
@@ -34,7 +37,12 @@ const MOCK_DH = {
 } as unknown as typeof DhType;
 
 function mountAggregations({
-  settings = { aggregations: [] as Aggregation[], showOnTop: false },
+  settings = {
+    aggregations: [] as Aggregation[],
+    showOnTop: false,
+    compactLayout: false,
+    labelStyle: 'full',
+  } as AggregationSettings,
   onChange = jest.fn(),
   onEdit = jest.fn(),
   isRollup = false,

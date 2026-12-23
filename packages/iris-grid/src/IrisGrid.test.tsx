@@ -176,7 +176,12 @@ describe('rollback', () => {
     component.rollback();
     expect(setStateSpy).toHaveBeenCalledWith({
       advancedFilters: new Map(),
-      aggregationSettings: { aggregations: [], showOnTop: false },
+      aggregationSettings: {
+        aggregations: [],
+        showOnTop: false,
+        compactLayout: false,
+        labelStyle: 'full',
+      },
       conditionalFormats: [],
       conditionalFormatEditIndex: null,
       conditionalFormatPreview: undefined,

@@ -638,3 +638,55 @@ describe('IrisGridMetricCalculator', () => {
     });
   });
 });
+
+describe('calculateColumnDataWidth', () => {
+  function calculateWidth(
+    labels: readonly string[] | null,
+    maxColumnWidth = 500
+  ): number {
+    const calculator = new IrisGridMetricCalculator();
+    jest
+      .spyOn(GridMetricCalculator.prototype, 'calculateColumnDataWidth')
+      .mockReturnValue(20);
+    jest.spyOn(calculator, 'getModelRow').mockImplementation(row => row);
+    jest
+      .spyOn(calculator, 'calculateTextWidth')
+      .mockImplementation((context, font, text) => text.length * 10);
+    const state = createMockProxy<IrisGridMetricState>({
+      model: createMockProxy<IrisGridModel>({
+        floatingTopRowCount: 0,
+        floatingBottomRowCount: 1,
+        rowCount: 10,
+        totalsLabelsForCell: jest.fn((column, row) =>
+          row === 9 ? labels : null
+        ),
+        textForCell: jest.fn(() => '123'),
+      }),
+      theme: createMockProxy<IrisGridThemeType>({
+        cellHorizontalPadding: 5,
+        font: '12px font',
+      }),
+    });
+    return calculator.calculateColumnDataWidth(0, state, maxColumnWidth);
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('fits the full label, the gap and the value of a totals cell', () => {
+    expect(calculateWidth(['Sum', 'Σ'])).toBe(75);
+  });
+
+  it('fits the symbol when that is the only label', () => {
+    expect(calculateWidth(['Σ'])).toBe(55);
+  });
+
+  it('uses the data width when totals cells have no label', () => {
+    expect(calculateWidth(null)).toBe(20);
+  });
+
+  it('does not exceed the maximum column width', () => {
+    expect(calculateWidth(['Sum', 'Σ'], 50)).toBe(50);
+  });
+});
