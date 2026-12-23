@@ -93,12 +93,18 @@ class SelectionKeyHandler extends KeyHandler {
         return true;
       }
       case 'Escape':
+        if (grid.props.selectionMode === 'none') {
+          // Without a cursor, Tab moves focus out of the grid. The event is not
+          // consumed because the cursor may not be visible to the user.
+          grid.clearCursor();
+          return false;
+        }
         if (grid.state.selection.isEmpty()) return false;
         grid.clearSelectedRanges();
         // consume the event, and stop propagation only if there were selected ranges to clear
         return { preventDefault: false, stopPropagation: true };
       case 'Enter':
-        if (!grid.state.selection.isEmpty()) {
+        if (this.canAdvanceCursor(grid)) {
           grid.handleKeyAdvanceCursor(
             isShiftKey
               ? GridRange.SELECTION_DIRECTION.UP
@@ -108,7 +114,7 @@ class SelectionKeyHandler extends KeyHandler {
         }
         break;
       case 'Tab':
-        if (!grid.state.selection.isEmpty()) {
+        if (this.canAdvanceCursor(grid)) {
           grid.handleKeyAdvanceCursor(
             isShiftKey
               ? GridRange.SELECTION_DIRECTION.LEFT
@@ -134,8 +140,10 @@ class SelectionKeyHandler extends KeyHandler {
 
     const { cursorRow, cursorColumn, selectionEndColumn, selectionEndRow } =
       grid.state.selection;
-    const column = isShiftKey ? selectionEndColumn : cursorColumn;
-    const row = isShiftKey ? selectionEndRow : cursorRow;
+    // Only multiple selection extends, so otherwise Shift moves from the cursor
+    const isExtending = isShiftKey && grid.props.selectionMode === 'multiple';
+    const column = isExtending ? selectionEndColumn : cursorColumn;
+    const row = isExtending ? selectionEndRow : cursorRow;
 
     // Ctrl+Arrow is an exception to the mode returned by gestureModeFromModifiers
     // It jumps to the edge of the grid in the arrow direction, and replaces the selection.
@@ -220,6 +228,20 @@ class SelectionKeyHandler extends KeyHandler {
       gestureModeFromModifiers({ isShiftKey, isModifierKey: false })
     );
     return true;
+  }
+
+  /**
+   * Tab and Enter move the cursor once the user has picked a cell: through
+   * the selection, or from the cursor when the selection mode is `none`.
+   * @param grid The grid
+   * @returns True if Tab and Enter should move the cursor
+   */
+  canAdvanceCursor(grid: Grid): boolean {
+    const { selection } = grid.state;
+    if (grid.props.selectionMode === 'none') {
+      return selection.cursorRow != null && selection.cursorColumn != null;
+    }
+    return !selection.isEmpty();
   }
 
   handlePageUp(e: GridKeyboardEvent, grid: Grid): boolean {

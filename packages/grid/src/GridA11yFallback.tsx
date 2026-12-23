@@ -162,13 +162,19 @@ export function GridA11yFallback({
               {/* Body rows are numbered after all of the header rows */}
               {snapshot.rows.map(({ row, cells }) => (
                 <tr key={row} aria-rowindex={row + snapshot.headerRowCount + 1}>
-                  {cells.map(({ column, text, rect }) => (
+                  {cells.map(({ column, text, rect, isSelected, isCursor }) => (
                     <td
                       key={column}
                       aria-colindex={column + 1}
                       {...{
                         [GRID_A11Y_ATTRIBUTES.column]: column,
                         [GRID_A11Y_ATTRIBUTES.row]: row,
+                        [GRID_A11Y_ATTRIBUTES.selected]: isSelected
+                          ? ''
+                          : undefined,
+                        [GRID_A11Y_ATTRIBUTES.cursor]: isCursor
+                          ? ''
+                          : undefined,
                         [GRID_A11Y_ATTRIBUTES.rect]: formatGridA11yRect(rect),
                       }}
                     >

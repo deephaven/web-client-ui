@@ -22,6 +22,12 @@ export const GRID_A11Y_ATTRIBUTES = {
   /** Visible row index. On cells */
   row: 'data-grid-row',
 
+  /** Present on selected cells */
+  selected: 'data-grid-selected',
+
+  /** Present on the cell the cursor is on, whether or not it is selected */
+  cursor: 'data-grid-cursor',
+
   /** Header text. On bottom level column headers */
   header: 'data-grid-header',
 
@@ -80,6 +86,10 @@ export type GridA11yCellSnapshot = {
   column: VisibleIndex;
   text: string;
   rect: GridA11yRect;
+  isSelected: boolean;
+
+  /** True if the cursor is on the cell, whether or not it is selected */
+  isCursor: boolean;
 };
 
 /** A row of cells in an accessibility snapshot */
@@ -455,6 +465,10 @@ export function createGridA11ySnapshot(
   const floatingColumns = new Set(metrics.floatingColumns);
   const floatingRows = new Set(metrics.floatingRows);
 
+  // Selections can search the viewport to find the cursor row, so only read it once
+  const cursorColumn = selection?.cursorColumn;
+  const cursorRow = selection?.cursorRow;
+
   // Hidden columns and rows are collapsed to nothing on screen, so leave them
   // out rather than describing something the user cannot see
   // Floating columns/rows are pinned to the edges of the grid and can also
@@ -540,6 +554,8 @@ export function createGridA11ySnapshot(
         column,
         text: model.textForCell(modelColumn, modelRow),
         rect,
+        isSelected: selection?.isCellSelected(column, row) ?? false,
+        isCursor: cursorColumn === column && cursorRow === row,
       });
     });
     // A row with nothing left after clipping is entirely covered by the frozen
