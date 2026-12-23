@@ -1,6 +1,6 @@
 {
   "name": "@deephaven/console",
-  "version": "1.35.0",
+  "version": "2.0.0-beta.0",
   "description": "Deephaven Console",
   "author": "Deephaven Data Labs LLC",
   "license": "Apache-2.0",
