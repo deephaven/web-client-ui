@@ -1,6 +1,9 @@
 # Publishes the core server's port to the host so Playwright and the dev server can reach it
 # on localhost:10000. The base file only exposes it to other containers.
+# Set DHC_HOST_PORT and DHC_CONTAINER_NAME (and use a different `-p` project name) to run a
+# second core alongside one that is already running, e.g. from another worktree.
 services:
   dhc-server:
+    container_name: ${DHC_CONTAINER_NAME:-dhc-server}
     ports:
-      - 127.0.0.1:10000:10000
+      - 127.0.0.1:${DHC_HOST_PORT:-10000}:10000
