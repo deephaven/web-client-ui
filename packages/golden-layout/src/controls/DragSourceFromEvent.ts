@@ -53,6 +53,7 @@ export default class DragSourceFromEvent {
     );
     this._dragListener.on('dragStart', this._onDragStart, this);
     this._dragListener.on('dragStop', this._destroy, this);
+    this._dragListener.on('dragCancel', this._destroy, this);
 
     // manaully pass in an event as mousedow, that already happened to start the dragListener
     this._dragListener.onMouseDown(event);

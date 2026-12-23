@@ -277,8 +277,10 @@ export default class Stack extends AbstractContentItem {
     const dimension = isVertical ? 'height' : 'width';
 
     /*
-     * The content item can be either a component or a stack. If it is a component, wrap it into a stack
+     * The content item can be either a component or a stack. If it is a component, wrap it into a stack.
+     * The component is added after the stack is placed in the layout, so it is shown while in the document.
      */
+    let wrappedComponent: AbstractContentItem | null = null;
     if (isComponent(contentItem)) {
       const stack = this.layoutManager.createContentItem(
         {
@@ -288,7 +290,7 @@ export default class Stack extends AbstractContentItem {
         this
       );
       stack._$init();
-      stack.addChild(contentItem);
+      wrappedComponent = contentItem;
       contentItem = stack;
     }
 
@@ -322,6 +324,10 @@ export default class Stack extends AbstractContentItem {
       this.config[dimension] = 50;
       contentItem.config[dimension] = 50;
       rowOrColumn.callDownwards('setSize');
+    }
+
+    if (wrappedComponent != null) {
+      contentItem.addChild(wrappedComponent);
     }
   }
 
@@ -531,23 +537,23 @@ export default class Stack extends AbstractContentItem {
 
     // if its not inide a placeholder,
     if (!(placeholderRect.left < x && x < placeholderRect.right)) {
-      // which tab is it over ...
-      for (var i = 0; i < tabsLength; i++) {
+      // which tab is it over, or the last tab if it isn't over any
+      let tabIndex = tabsLength - 1;
+      for (let i = 0; i < tabsLength; i++) {
+        tabIndex = i;
         tabElement = this.header.tabs[i].element;
         tabRect = tabElement.get(0)?.getBoundingClientRect();
         if (tabRect && tabRect.left < x && x < tabRect.right) {
-          this._dropIndex = i;
           break;
         }
       }
 
-      // we have tabRect at this x,y from the loop above
       if (tabElement && tabRect && x < tabRect.left + tabRect.width * 0.5) {
         // mostly before an element, insert placeholder before
+        this._dropIndex = tabIndex;
         tabElement.before(this.layoutManager.tabDropPlaceholder);
       } else if (tabElement) {
-        // x is likely after the lhe last item, position after and increase drop index
-        this._dropIndex = Math.min((this._dropIndex ?? 0) + 1, tabsLength);
+        this._dropIndex = tabIndex + 1;
         tabElement.after(this.layoutManager.tabDropPlaceholder);
       }
     }
@@ -573,6 +579,25 @@ export default class Stack extends AbstractContentItem {
         (this.header.element.offset()?.top ?? 0) +
         (this.header.element.innerHeight() ?? 0),
     });
+  }
+
+  /**
+   * @returns The tab index an item would be dropped at, or undefined if it isn't being dropped on the header
+   */
+  _$getHeaderDropIndex() {
+    return this._dropSegment === 'header' ? this._dropIndex : undefined;
+  }
+
+  /**
+   * The header drop index is chosen while the dragged tab is still in this stack.
+   * Shift it to account for that tab being removed right before the drop.
+   *
+   * @param removedIndex The index of the child removed from this stack
+   */
+  _$adjustDropIndexForRemovedChild(removedIndex: number) {
+    if (this._dropIndex != null && removedIndex < this._dropIndex) {
+      this._dropIndex -= 1;
+    }
   }
 
   _resetHeaderDropZone() {
