@@ -82,9 +82,9 @@ own module scripts are never processed by the shim.
 If a deployment sets a Content Security Policy, its `script-src` must allow:
 
 - `'unsafe-eval'` for CommonJS plugins, which are evaluated with `new Function`.
-- `blob:` for ES module plugins. es-module-shims runs each plugin module from a
-  `blob:` URL after rewriting its imports, and the host's shared modules are
-  exposed to plugins as `blob:` re-export modules.
+- `blob:` for ES module plugins. es-module-shims runs each plugin module, and
+  the generated modules that expose the host's shared packages, from a `blob:`
+  URL after rewriting its imports.
 
 When eval is blocked, every plugin is loaded as an ES module, so a deployment
 whose plugins are all ES modules can drop `'unsafe-eval'`. If the policy also

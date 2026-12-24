@@ -36,8 +36,8 @@ Native `import 'react'` / `import('./Chunk.js')` are resolved by the **browser**
 which rejects bare specifiers (`react`, `@deephaven/components`) unless an
 **import map** maps them. Our import map can only be built **at runtime** because:
 
-- the host singletons live inside the app bundle (we expose them as blob ESM
-  modules), and
+- the host singletons live inside the app bundle (we expose them as generated
+  ESM re-export modules), and
 - cross-plugin URLs come from the manifest.
 
 By the time we load plugins, the app's own module entry has already executed.
@@ -65,10 +65,12 @@ reliable across all supported browsers.
 
 - Add `es-module-shims` dependency, initialized with `shimMode: true`.
 - New `esmPluginLoader.ts`:
-  - `registerSharedModules(modules)` — for each entry not yet exposed, create a
-    blob ESM module that re-exports the live instance (`default` plus named
-    keys enumerated via `Object.keys`) and add it with
-    `importShim.addImportMap()`.
+  - `registerSharedModules(modules)` — map each entry not yet exposed to a
+    placeholder URL (or, for an ESM plugin loaded earlier, its entry URL) and
+    add it with `importShim.addImportMap()`. The `source` hook serves a
+    generated module for each placeholder URL that re-exports the live instance
+    (`default` plus named keys enumerated via `Object.keys`), and the `meta`
+    hook hands it the value through `import.meta`.
   - `loadEsModulePlugin(url, source, sharedModules)` — load es-module-shims on
     first use, register the shared modules (host singletons plus plugins loaded
     so far), then `importShim(url)`.
@@ -114,10 +116,11 @@ reliable across all supported browsers.
 ## Relevant files
 
 - `packages/app-utils/src/plugins/PluginUtils.ts` — detect + branch in
-  `loadModulePlugin`, inject import maps in `loadModulePlugins`.
-- `packages/app-utils/src/plugins/esmPluginLoader.ts` (new) — blob host modules,
-  import-map builders, ESM loader.
-- `packages/app-utils/src/plugins/loadRemoteModule.ts` — CJS path, unchanged.
+  `loadModulePlugin`.
+- `packages/app-utils/src/plugins/esmPluginLoader.ts` (new) — es-module-shims
+  setup and hooks, shared-module import map, ESM loader.
+- `packages/app-utils/src/plugins/compileCommonJsModule.ts` — CJS path,
+  replacing `loadRemoteModule.ts`.
 - `packages/app-utils/src/plugins/remote-component.config.ts` — `resolve`
   singletons source.
 - `packages/app-utils/src/declarations.d.ts` — declares the `es-module-shims`
@@ -158,10 +161,13 @@ holds):
   (CSP without `unsafe-eval`) also routes to the ESM path, since CJS cannot run
   then. The ESM path hands the source to es-module-shims via the `source` hook,
   so the entry is never fetched twice.
-- **Shared modules are exposed via blob ES modules.** `registerSharedModules`
-  registers each `resolve` entry in a global registry
-  (`window.__DH_SHARED_PLUGIN_MODULES__`) and creates a blob-URL ES module that
-  re-exports the live instance (default + valid named export keys). This runs
+- **Shared modules are exposed via generated ES modules.**
+  `registerSharedModules` maps each `resolve` entry to a placeholder URL that is
+  never fetched: the `source` hook serves a generated module that re-exports
+  the live instance (default + named export keys, as aliases so reserved words
+  work), and the `meta` hook passes the value in through `import.meta`, so no
+  global registry or host-created blob URLs are needed. ES module plugins map
+  to their own entry URL instead, keeping live bindings. This runs
   lazily before each ESM plugin import, so nothing is built when no ESM plugin
   is installed, and plugins loaded by earlier dependency levels (CJS or ESM)
   become importable by package name. The first mapping for a specifier wins.

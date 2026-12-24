@@ -1,7 +1,5 @@
 import type * as EsmPluginLoaderModule from './esmPluginLoader';
 
-const SHARED_MODULES_KEY = '__DH_SHARED_PLUGIN_MODULES__';
-
 // es-module-shims sets window.importShim as a side effect when imported.
 const mockImportShim = Object.assign(jest.fn(), {
   addImportMap: jest.fn(),
@@ -14,26 +12,32 @@ jest.mock('es-module-shims', () => {
 
 type EsmPluginLoader = typeof EsmPluginLoaderModule;
 
-const blobsByUrl = new Map<string, Blob>();
-
-function readBlob(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsText(blob);
-  });
+function getSourceHook(): NonNullable<ESMSInitOptions['source']> {
+  const sourceHook = window.esmsInitOptions?.source;
+  if (sourceHook == null) {
+    throw new Error('source hook not registered');
+  }
+  return sourceHook;
 }
 
 /**
- * Evaluate a generated re-export module by rewriting its `export` statements
- * into assignments, returning what an importer would see.
+ * Evaluate a generated re-export module the way es-module-shims would: get its
+ * source from the source hook and its `import.meta` from the meta hook, then
+ * rewrite the `export` statements into assignments, returning what an importer
+ * would see.
  */
 async function evaluateReexportModule(
   url: string
 ): Promise<Record<string, unknown>> {
-  const source = await readBlob(blobsByUrl.get(url) as Blob);
+  const networkHook = jest.fn();
+  const { source } = (await getSourceHook()(url, {}, '', networkHook)) as {
+    source: string;
+  };
+  expect(networkHook).not.toHaveBeenCalled();
+  const meta: Record<string, unknown> = {};
+  window.esmsInitOptions?.meta?.(meta, url);
   const body = source
+    .replace('import.meta', 'meta')
     .replace('export default ', 'exports.default = ')
     .replace(/export \{ (.*) \};/, (_, specifiers: string) =>
       specifiers
@@ -46,11 +50,11 @@ async function evaluateReexportModule(
     );
   const exports: Record<string, unknown> = {};
   // eslint-disable-next-line no-new-func
-  new Function('window', 'exports', body)(window, exports);
+  new Function('meta', 'exports', body)(meta, exports);
   return exports;
 }
 
-/** Specifier -> blob URL for every import map entry added so far. */
+/** Specifier -> URL for every import map entry added so far. */
 function getImportMap(): Record<string, string> {
   return Object.assign(
     {},
@@ -58,33 +62,13 @@ function getImportMap(): Record<string, string> {
   );
 }
 
-function getSourceHook(): NonNullable<ESMSInitOptions['source']> {
-  const sourceHook = window.esmsInitOptions?.source;
-  if (sourceHook == null) {
-    throw new Error('source hook not registered');
-  }
-  return sourceHook;
-}
-
 let loader: EsmPluginLoader;
-
-beforeAll(() => {
-  // jsdom doesn't implement createObjectURL.
-  let counter = 0;
-  URL.createObjectURL = jest.fn((blob: Blob) => {
-    // eslint-disable-next-line no-plusplus
-    const url = `blob:mock-${counter++}`;
-    blobsByUrl.set(url, blob);
-    return url;
-  });
-});
 
 beforeEach(() => {
   // Fresh module state (shim readiness, registered specifiers) for each test
   jest.resetModules();
   // eslint-disable-next-line global-require
   loader = require('./esmPluginLoader');
-  delete (window as unknown as Record<string, unknown>)[SHARED_MODULES_KEY];
   delete window.esmsInitOptions;
   mockImportShim.mockReset();
   mockImportShim.addImportMap.mockReset();
@@ -122,6 +106,7 @@ describe('loadEsModulePlugin', () => {
 
     const imports = getImportMap();
     expect(Object.keys(imports).sort()).toEqual(['@deephaven/log', 'react']);
+    expect(Object.keys(window)).not.toContain('__DH_SHARED_PLUGIN_MODULES__');
     expect(
       mockImportShim.addImportMap.mock.invocationCallOrder[0]
     ).toBeLessThan(mockImportShim.mock.invocationCallOrder[0]);
