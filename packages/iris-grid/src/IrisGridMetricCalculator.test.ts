@@ -640,6 +640,8 @@ describe('IrisGridMetricCalculator', () => {
 });
 
 describe('calculateColumnDataWidth', () => {
+  let calculateTextWidth: jest.SpyInstance;
+
   function calculateWidth(
     labels: readonly string[] | null,
     maxColumnWidth = 500
@@ -649,7 +651,7 @@ describe('calculateColumnDataWidth', () => {
       .spyOn(GridMetricCalculator.prototype, 'calculateColumnDataWidth')
       .mockReturnValue(20);
     jest.spyOn(calculator, 'getModelRow').mockImplementation(row => row);
-    jest
+    calculateTextWidth = jest
       .spyOn(calculator, 'calculateTextWidth')
       .mockImplementation((context, font, text) => text.length * 10);
     const state = createMockProxy<IrisGridMetricState>({
@@ -684,6 +686,16 @@ describe('calculateColumnDataWidth', () => {
 
   it('uses the data width when totals cells have no label', () => {
     expect(calculateWidth(null)).toBe(20);
+  });
+
+  it('bounds the measurement of long values by the maximum column width', () => {
+    calculateWidth(['Sum', 'Σ'], 500);
+    expect(calculateTextWidth).toHaveBeenCalledWith(
+      expect.anything(),
+      '12px font',
+      '123',
+      460
+    );
   });
 
   it('does not exceed the maximum column width', () => {

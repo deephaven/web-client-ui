@@ -40,8 +40,6 @@ function mountAggregations({
   settings = {
     aggregations: [] as Aggregation[],
     showOnTop: false,
-    compactLayout: false,
-    labelStyle: 'full',
   } as AggregationSettings,
   onChange = jest.fn(),
   onEdit = jest.fn(),

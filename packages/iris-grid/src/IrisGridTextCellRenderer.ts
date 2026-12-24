@@ -6,6 +6,7 @@ import {
   type GridFont,
   type GridMetrics,
   GridUtils,
+  type TokenBox,
   TextCellRenderer,
   type VisibleIndex,
 } from '@deephaven/grid';
@@ -13,6 +14,36 @@ import { TableUtils } from '@deephaven/jsapi-utils';
 import { type IrisGridRenderState } from './IrisGridRenderer';
 import IrisGridCellRendererUtils from './IrisGridCellRendererUtils';
 import type { IrisGridThemeType } from './IrisGridTheme';
+
+/** Where the label and value of a labelled totals cell go */
+export type TotalsCellLayout = {
+  /** The label to draw */
+  label: string;
+
+  /** The x coordinate of the left of the label */
+  labelX: number;
+
+  /** The y coordinate of the middle of the cell */
+  y: number;
+
+  /** The full text of the value */
+  text: string;
+
+  /** The value truncated to the room beside the label */
+  truncatedText: string;
+
+  /** The alignment of the value in the room beside the label */
+  textAlign: CanvasTextAlign;
+
+  /** The x coordinate of the left of the room beside the label */
+  textLeft: number;
+
+  /** The width of the room beside the label */
+  textWidth: number;
+
+  /** The font of the value */
+  font: GridFont;
+};
 
 class IrisGridTextCellRenderer extends TextCellRenderer {
   drawCellContent(
@@ -28,9 +59,10 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
   }
 
   /**
-   * Draw a totals cell with a muted label naming its aggregation. The label is
-   * at the left of the cell, and the value keeps the column's alignment in the
-   * rest of the cell.
+   * Work out where the label and value of a labelled totals cell go. The label
+   * is at the left of the cell, and the value keeps the column's alignment in
+   * the rest of the cell.
+   * `context.font` must be the theme font. It is the same when this returns.
    * @param context The canvas rendering context
    * @param state The render state
    * @param column The visible column
@@ -38,18 +70,19 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
    * @param labels The labels from longest to shortest. The first that fits
    * beside the value is used. Otherwise the last is used, and the value is
    * truncated if necessary.
+   * @returns The layout of the cell
    */
-  drawTotalsCellContent(
+  getTotalsCellLayout(
     context: CanvasRenderingContext2D,
     state: IrisGridRenderState,
     column: VisibleIndex,
     row: VisibleIndex,
     labels: readonly string[]
-  ): void {
+  ): TotalsCellLayout {
     const { metrics, model, theme } = state;
     const { fontWidthsLower, fontWidthsUpper, modelColumns, modelRows } =
       metrics;
-    const { cellHorizontalPadding: gap, nullStringColor, textColor } = theme;
+    const { cellHorizontalPadding: gap } = theme;
     const modelColumn = getOrThrow(modelColumns, column);
     const modelRow = getOrThrow(modelRows, row);
     const textAlign = model.textAlignForCell(modelColumn, modelRow) || 'left';
@@ -62,55 +95,224 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
     }
 
     const text = model.textForCell(modelColumn, modelRow);
+    const truncationChar = model.truncationCharForCell(modelColumn, modelRow);
     const font = this.getCellFont(state, column, row);
-    const isThemeFont = font === theme.font;
-    if (!isThemeFont) {
-      context.font = font;
-    }
-    const valueWidth = text !== '' ? context.measureText(text).width + gap : 0;
-    if (!isThemeFont) {
-      context.font = theme.font;
-    }
+    const truncate = (available: number): string => {
+      if (text === '' || available <= 0) {
+        return '';
+      }
+      if (font !== theme.font) {
+        context.font = font;
+      }
+      const truncated = this.getCachedTruncatedString(
+        context,
+        text,
+        available,
+        fontWidthsLower.get(font),
+        fontWidthsUpper.get(font),
+        truncationChar
+      );
+      if (font !== theme.font) {
+        context.font = theme.font;
+      }
+      return truncated;
+    };
+    const getTextWidth = (labelWidth: number): number =>
+      width - labelWidth - gap;
 
-    // The last label is drawn even if it doesn't fit, as a value without a
+    // The last label is used even if it doesn't fit, as a value without a
     // label could be mistaken for a different aggregation
-    const label =
-      labels.find(
-        option => context.measureText(option).width + valueWidth <= width
-      ) ?? labels[labels.length - 1];
-    context.textAlign = 'left';
-    context.fillStyle = nullStringColor;
-    context.fillText(label, left, y);
-
-    const textLeft = left + context.measureText(label).width + gap;
-    const textWidth = left + width - textLeft;
-    if (text === '' || textWidth <= 0) {
-      return;
+    let label = labels[labels.length - 1];
+    for (let i = 0; i < labels.length - 1; i += 1) {
+      const labelWidth = context.measureText(labels[i]).width;
+      if (
+        text === ''
+          ? labelWidth <= width
+          : truncate(getTextWidth(labelWidth)) === text
+      ) {
+        label = labels[i];
+        break;
+      }
     }
-    if (!isThemeFont) {
-      context.font = font;
-    }
-    const truncatedText = this.getCachedTruncatedString(
-      context,
+    const labelWidth = context.measureText(label).width;
+    const textWidth = getTextWidth(labelWidth);
+    return {
+      label,
+      labelX: left,
+      y,
       text,
+      truncatedText: truncate(textWidth),
+      textAlign,
+      textLeft: left + labelWidth + gap,
       textWidth,
-      fontWidthsLower.get(font),
-      fontWidthsUpper.get(font),
-      model.truncationCharForCell(modelColumn, modelRow)
+      font,
+    };
+  }
+
+  /**
+   * Get the x coordinate to draw the value of a totals cell from with left
+   * alignment, as tokens are drawn one segment at a time
+   * @param context The canvas rendering context, with the value's font set
+   * @param layout The layout of the cell
+   * @returns The x coordinate of the left of the value
+   */
+  getTotalsTextStartX(
+    context: CanvasRenderingContext2D,
+    { textAlign, textLeft, textWidth, truncatedText }: TotalsCellLayout
+  ): number {
+    if (textAlign === 'left') {
+      return textLeft;
+    }
+    const valueWidth = context.measureText(truncatedText).width;
+    return textAlign === 'right'
+      ? textLeft + textWidth - valueWidth
+      : textLeft + (textWidth - valueWidth) * 0.5;
+  }
+
+  /**
+   * Draw a totals cell with a muted label naming its aggregation beside its value
+   * @param context The canvas rendering context
+   * @param state The render state
+   * @param column The visible column
+   * @param row The visible row
+   * @param labels The labels from longest to shortest, see `getTotalsCellLayout`
+   */
+  drawTotalsCellContent(
+    context: CanvasRenderingContext2D,
+    state: IrisGridRenderState,
+    column: VisibleIndex,
+    row: VisibleIndex,
+    labels: readonly string[]
+  ): void {
+    const { metrics, model, theme } = state;
+    const {
+      allColumnXs,
+      allColumnWidths,
+      allRowYs,
+      allRowHeights,
+      modelColumns,
+      modelRows,
+    } = metrics;
+    const modelColumn = getOrThrow(modelColumns, column);
+    const modelRow = getOrThrow(modelRows, row);
+    const layout = this.getTotalsCellLayout(
+      context,
+      state,
+      column,
+      row,
+      labels
     );
-    let textX = textLeft;
-    if (textAlign === 'right') {
-      textX = textLeft + textWidth;
-    } else if (textAlign === 'center') {
-      textX = textLeft + textWidth * 0.5;
+    const { label, labelX, y, truncatedText, textAlign, textLeft, textWidth } =
+      layout;
+
+    // Floating rows aren't clipped to their cells, and the label is drawn even
+    // when it's wider than a narrow column
+    context.save();
+    context.beginPath();
+    context.rect(
+      getOrThrow(allColumnXs, column),
+      getOrThrow(allRowYs, row),
+      getOrThrow(allColumnWidths, column),
+      getOrThrow(allRowHeights, row)
+    );
+    context.clip();
+
+    context.textAlign = 'left';
+    context.fillStyle = theme.nullStringColor;
+    context.fillText(label, labelX, y);
+
+    if (truncatedText !== '') {
+      if (layout.font !== theme.font) {
+        context.font = layout.font;
+      }
+      const color =
+        model.colorForCell(modelColumn, modelRow, theme) || theme.textColor;
+      context.fillStyle = color;
+      const tokens = model.tokensForCell(
+        modelColumn,
+        modelRow,
+        truncatedText.length
+      );
+      if (tokens.length === 0) {
+        let textX = textLeft;
+        if (textAlign === 'right') {
+          textX = textLeft + textWidth;
+        } else if (textAlign === 'center') {
+          textX = textLeft + textWidth * 0.5;
+        }
+        context.textAlign = textAlign;
+        context.fillText(truncatedText, textX, y);
+      } else {
+        this.drawTokenizedText(
+          context,
+          theme,
+          truncatedText,
+          tokens,
+          this.getTotalsTextStartX(context, layout),
+          y,
+          color
+        );
+      }
     }
-    context.textAlign = textAlign;
-    context.fillStyle =
-      model.colorForCell(modelColumn, modelRow, theme) || textColor;
-    context.fillText(truncatedText, textX, y);
-    if (!isThemeFont) {
-      context.font = theme.font;
+    context.restore();
+  }
+
+  getTokenBoxesForVisibleCell(
+    column: VisibleIndex,
+    row: VisibleIndex,
+    state: IrisGridRenderState
+  ): TokenBox[] {
+    const { context, metrics, model } = state;
+    const modelColumn = metrics?.modelColumns.get(column);
+    const modelRow = metrics?.modelRows.get(row);
+    const labels =
+      context != null && modelColumn != null && modelRow != null
+        ? model.totalsLabelsForCell(modelColumn, modelRow)
+        : null;
+    if (labels == null || modelColumn == null || modelRow == null) {
+      return super.getTokenBoxesForVisibleCell(column, row, state);
     }
+
+    // The value of a labelled totals cell is beside its label, so its tokens are too
+    context.save();
+    this.configureContext(context, state);
+    const layout = this.getTotalsCellLayout(
+      context,
+      state,
+      column,
+      row,
+      labels
+    );
+    const { font, truncatedText, y } = layout;
+    const tokens = model.tokensForCell(
+      modelColumn,
+      modelRow,
+      truncatedText.length
+    );
+    if (tokens.length === 0) {
+      context.restore();
+      return [];
+    }
+    context.font = font;
+    const x = this.getTotalsTextStartX(context, layout);
+    const { actualBoundingBoxAscent, actualBoundingBoxDescent } =
+      context.measureText(truncatedText);
+    const tokenBoxes = this.getCachedTokenBoxesForVisibleCell(
+      truncatedText,
+      tokens,
+      font,
+      'middle',
+      actualBoundingBoxAscent + actualBoundingBoxDescent,
+      context
+    ).map(tokenBox => ({
+      ...tokenBox,
+      x1: tokenBox.x1 + x,
+      y1: tokenBox.y1 + (y - actualBoundingBoxAscent),
+      x2: tokenBox.x2 + x,
+      y2: tokenBox.y2 + (y - actualBoundingBoxAscent),
+    }));
+    context.restore();
+    return tokenBoxes;
   }
 
   // Null and empty strings are drawn in italics
@@ -235,6 +437,17 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
       !TableUtils.isStringType(model.columns[modelColumn].type)
     ) {
       return false;
+    }
+
+    const labels = model.totalsLabelsForCell(modelColumn, modelRow);
+    if (labels != null) {
+      // The value of a labelled totals cell only has the room beside its label
+      context.save();
+      context.font = theme.font;
+      const { text: totalsText, truncatedText: truncatedTotalsText } =
+        this.getTotalsCellLayout(context, state, column, row, labels);
+      context.restore();
+      return totalsText !== '' && truncatedTotalsText !== totalsText;
     }
 
     const text = model.textForCell(modelColumn, modelRow) ?? '';

@@ -450,13 +450,20 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
       const labels = model.totalsLabelsForCell(modelColumn, modelRow);
       if (labels != null && labels.length > 0) {
         const text = model.textForCell(modelColumn, modelRow);
-        const cellWidth =
-          this.calculateTextWidth(context, font, labels[0]) +
-          (text !== ''
-            ? cellHorizontalPadding +
-              this.calculateTextWidth(context, font, text)
-            : 0) +
+        const labelWidth =
+          this.calculateTextWidth(context, font, labels[0], maxColumnWidth) +
           cellHorizontalPadding * 2;
+        const cellWidth =
+          text !== ''
+            ? labelWidth +
+              cellHorizontalPadding +
+              this.calculateTextWidth(
+                context,
+                font,
+                text,
+                Math.max(0, maxColumnWidth - labelWidth)
+              )
+            : labelWidth;
         columnWidth = Math.max(
           columnWidth,
           Math.min(cellWidth, maxColumnWidth)

@@ -24,7 +24,10 @@ import { type ModelIndex } from '@deephaven/grid';
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import AggregationOperation from './AggregationOperation';
 import AggregationUtils, { SELECTABLE_OPTIONS } from './AggregationUtils';
-import type { TotalsLabelStyle } from '../../TotalsLayout';
+import {
+  DEFAULT_TOTALS_LABEL_STYLE,
+  type TotalsLabelStyle,
+} from '../../TotalsLayout';
 import './Aggregations.css';
 
 const log = Log.module('Aggregations');
@@ -38,8 +41,12 @@ export type Aggregation = {
 export type AggregationSettings = {
   aggregations: readonly Aggregation[];
   showOnTop: boolean;
-  compactLayout: boolean;
-  labelStyle: TotalsLabelStyle;
+
+  /** Show different aggregations in the same totals row where they're on different columns. Defaults to false. */
+  compactLayout?: boolean;
+
+  /** How aggregations are labelled in compact totals rows. Defaults to full names. */
+  labelStyle?: TotalsLabelStyle;
 };
 
 export type AggregationsProps = {
@@ -63,7 +70,12 @@ function Aggregations({
   onEdit,
   dh,
 }: AggregationsProps): JSX.Element {
-  const { aggregations, showOnTop, compactLayout, labelStyle } = settings;
+  const {
+    aggregations,
+    showOnTop,
+    compactLayout = false,
+    labelStyle = DEFAULT_TOTALS_LABEL_STYLE,
+  } = settings;
   const options = useMemo(
     () =>
       SELECTABLE_OPTIONS.filter(

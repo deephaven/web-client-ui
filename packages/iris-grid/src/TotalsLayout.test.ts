@@ -1,7 +1,24 @@
 import AggregationOperation from './sidebar/aggregations/AggregationOperation';
+import { SELECTABLE_OPTIONS } from './sidebar/aggregations/AggregationUtils';
 import { getCompactTotalsRows, getTotalsLabels } from './TotalsLayout';
 
-const { AVG, COUNT, MAX, MEDIAN, MIN, SKIP, SUM } = AggregationOperation;
+const {
+  ABS_SUM,
+  AVG,
+  COUNT,
+  COUNT_DISTINCT,
+  DISTINCT,
+  FIRST,
+  LAST,
+  MAX,
+  MEDIAN,
+  MIN,
+  SKIP,
+  STD,
+  SUM,
+  UNIQUE,
+  VAR,
+} = AggregationOperation;
 
 function toObjects(
   rows: ReturnType<typeof getCompactTotalsRows>
@@ -53,6 +70,46 @@ describe('getCompactTotalsRows', () => {
     ).toEqual([
       { A: MIN, B: MAX, C: MAX },
       { A: AVG, B: SUM, C: AVG },
+    ]);
+  });
+
+  it('finds an arrangement with many independent operations without splitting', () => {
+    const independent = [
+      MIN,
+      MAX,
+      VAR,
+      AVG,
+      MEDIAN,
+      STD,
+      FIRST,
+      LAST,
+      COUNT_DISTINCT,
+    ];
+    const independentColumns = Object.fromEntries(
+      independent.map(operation => [`${operation}Column`, [operation]])
+    );
+    const rows = toObjects(
+      getCompactTotalsRows(
+        {
+          A: [SUM, DISTINCT, COUNT],
+          B: [DISTINCT, COUNT, UNIQUE],
+          C: [ABS_SUM, UNIQUE],
+          ...independentColumns,
+        },
+        SELECTABLE_OPTIONS
+      )
+    );
+    expect(rows).toEqual([
+      {
+        A: SUM,
+        B: UNIQUE,
+        C: UNIQUE,
+        ...Object.fromEntries(
+          independent.map(operation => [`${operation}Column`, operation])
+        ),
+      },
+      { A: DISTINCT, B: DISTINCT, C: ABS_SUM },
+      { A: COUNT, B: COUNT },
     ]);
   });
 

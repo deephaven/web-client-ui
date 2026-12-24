@@ -149,21 +149,12 @@ export interface TableSettings {
 }
 
 /**
- * Aggregation settings as saved. Settings that keep the default totals layout
- * and labels omit them, matching the settings saved before those options.
- */
-export type DehydratedAggregationSettings = PartialBy<
-  AggregationSettings,
-  'compactLayout' | 'labelStyle'
->;
-
-/**
  * Dehydrated IrisGrid state with every key present, as returned by
  * `IrisGridUtils.restoreIrisGridStateDefaults`
  */
 export interface FullDehydratedIrisGridState {
   advancedFilters: readonly DehydratedAdvancedFilter[];
-  aggregationSettings: DehydratedAggregationSettings;
+  aggregationSettings: AggregationSettings;
   customColumnFormatMap: readonly DehydratedCustomColumnFormat[];
   columnAlignmentMap: readonly DehydratedUserColumnAlignment[];
   isFilterBarShown: boolean;
@@ -1156,7 +1147,7 @@ class IrisGridUtils {
   static getModelRollupConfig(
     originalColumns: readonly DhType.Column[],
     config: UIRollupConfig | undefined,
-    aggregationSettings: Pick<AggregationSettings, 'aggregations'>
+    aggregationSettings: AggregationSettings
   ): DhType.RollupConfig | null {
     if ((config?.columns?.length ?? 0) === 0) {
       return null;
@@ -1256,6 +1247,25 @@ class IrisGridUtils {
   }
 
   /**
+   * Remove the totals layout and labels from aggregation settings when they're
+   * the defaults, so the settings are saved as they were before those options
+   * @param aggregationSettings The aggregation settings to save
+   * @returns The settings to save
+   */
+  static dehydrateAggregationSettings(
+    aggregationSettings: AggregationSettings
+  ): AggregationSettings {
+    const { compactLayout, labelStyle, ...settings } = aggregationSettings;
+    return {
+      ...settings,
+      ...(compactLayout === true ? { compactLayout } : {}),
+      ...(labelStyle != null && labelStyle !== DEFAULT_TOTALS_LABEL_STYLE
+        ? { labelStyle }
+        : {}),
+    };
+  }
+
+  /**
    * Hydrate model totals config for a standalone aggregations view
    * (no rollup). Returns `null` when there are no active aggregations
    * or when a rollup is active (in which case aggregations are folded
@@ -1267,25 +1277,6 @@ class IrisGridUtils {
    *                     `null` so totals don't double-up with the rollup.
    * @param  aggregationSettings Aggregation settings
    */
-  /**
-   * Remove the totals layout and labels from aggregation settings when they're
-   * the defaults, so the settings are saved as they were before those options
-   * @param aggregationSettings The aggregation settings to save
-   * @returns The settings to save
-   */
-  static dehydrateAggregationSettings(
-    aggregationSettings: AggregationSettings
-  ): DehydratedAggregationSettings {
-    const { compactLayout, labelStyle, ...settings } = aggregationSettings;
-    return {
-      ...settings,
-      ...(compactLayout === true ? { compactLayout } : {}),
-      ...(labelStyle != null && labelStyle !== DEFAULT_TOTALS_LABEL_STYLE
-        ? { labelStyle }
-        : {}),
-    };
-  }
-
   static getModelTotalsConfig(
     columns: readonly DhType.Column[],
     rollupConfig: UIRollupConfig | undefined,
