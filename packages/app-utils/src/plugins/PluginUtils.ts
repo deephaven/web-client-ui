@@ -16,8 +16,9 @@ import {
   type PluginManifestPluginInfo,
   getPluginModuleValue,
 } from '@deephaven/plugin';
-import loadRemoteModule from './loadRemoteModule';
-import { resolve } from './remote-component.config';
+import compileCommonJsModule from './compileCommonJsModule';
+import { esmResolveOverrides, resolve } from './remote-component.config';
+import { loadEsModulePlugin } from './esmPluginLoader';
 
 const log = Log.module('@deephaven/app-utils.PluginUtils');
 
@@ -42,15 +43,35 @@ export { getPluginModuleValue };
 export { getAuthHandlers };
 
 /**
- * Imports a commonjs plugin module from the provided URL
+ * Imports a plugin module from the provided URL. The entry is fetched once and
+ * compiled as CommonJS, with a `require` backed by the host resolve map. Source
+ * that is not valid CommonJS is an ES module plugin and is handed to
+ * es-module-shims, so it can lazy-load chunks and import host singletons and
+ * previously loaded plugins by bare specifier.
  * @param pluginUrl The URL of the plugin to load
  * @returns The loaded module
  */
 export async function loadModulePlugin(
   pluginUrl: string
 ): Promise<LegacyPlugin | { default: Plugin }> {
-  const myModule = await loadRemoteModule(pluginUrl);
-  return myModule;
+  const res = await fetch(pluginUrl);
+  if (!res.ok) {
+    throw new Error(`${res.status} ${res.statusText} (${pluginUrl})`);
+  }
+  const source = await res.text();
+  const evaluateCommonJs = compileCommonJsModule(source);
+  if (evaluateCommonJs != null) {
+    return evaluateCommonJs() as LegacyPlugin | { default: Plugin };
+  }
+  log.debug('Loading plugin as an ES module', pluginUrl);
+  // Read `resolve` at load time so plugins registered by earlier dependency
+  // levels are importable.
+  // Resolve relative chunk imports and `import.meta.url` against the final
+  // URL if the entry was redirected.
+  return (await loadEsModulePlugin(res.url || pluginUrl, source, {
+    ...resolve,
+    ...esmResolveOverrides,
+  })) as LegacyPlugin | { default: Plugin };
 }
 
 /**

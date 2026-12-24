@@ -22,11 +22,10 @@ import * as DeephavenJsapiBootstrap from '@deephaven/jsapi-bootstrap';
 import * as DeephavenJsapiComponents from '@deephaven/jsapi-components';
 import * as DeephavenJsapiUtils from '@deephaven/jsapi-utils';
 import * as DeephavenConsole from '@deephaven/console';
-import DeephavenLog from '@deephaven/log';
+import DeephavenLog, * as DeephavenLogModule from '@deephaven/log';
 import * as DeephavenReactHooks from '@deephaven/react-hooks';
 import * as DeephavenPlugin from '@deephaven/plugin';
 
-// eslint-disable-next-line import/prefer-default-export
 export const resolve: Record<string, unknown> = {
   react,
   // Plugins that externalize the JSX runtime must use the host's copy so the
@@ -51,4 +50,13 @@ export const resolve: Record<string, unknown> = {
   '@deephaven/log': DeephavenLog,
   '@deephaven/plugin': DeephavenPlugin,
   '@deephaven/react-hooks': DeephavenReactHooks,
+};
+
+/**
+ * Entries that differ for ES module plugins, which get full module namespaces
+ * so both default and named imports resolve. `resolve` keeps the CommonJS
+ * `require` contract, where some entries are the default export only.
+ */
+export const esmResolveOverrides: Record<string, unknown> = {
+  '@deephaven/log': DeephavenLogModule,
 };
