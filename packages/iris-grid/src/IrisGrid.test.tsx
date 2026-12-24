@@ -233,6 +233,55 @@ describe('handleUpdate', () => {
   });
 });
 
+describe('totals configured on the model', () => {
+  const COMPACT_TOTALS = {
+    operationMap: { name_0: ['Count'] },
+    operationOrder: ['Count'],
+    showOnTop: false,
+    compactLayout: true,
+  } as never;
+
+  function makeTotalsModel(totalsConfig: unknown) {
+    const model = irisGridTestUtils.makeModel(
+      irisGridTestUtils.makeTable({
+        columns: irisGridTestUtils.makeColumns(3, 'name_'),
+      })
+    );
+    jest
+      .spyOn(model, 'totalsConfig', 'get')
+      .mockReturnValue(totalsConfig as never);
+    jest.spyOn(model, 'floatingBottomRowCount', 'get').mockReturnValue(1);
+    return model;
+  }
+
+  it('hides the row footer for compact totals', () => {
+    expect(makeComponent(makeTotalsModel(COMPACT_TOTALS)).getTheme()).toEqual(
+      expect.objectContaining({ rowFooterWidth: 0 })
+    );
+    expect(
+      makeComponent(makeTotalsModel({ compactLayout: false })).getTheme()
+        .rowFooterWidth
+    ).toBeGreaterThan(0);
+  });
+
+  it('measures columns again when compact totals change', () => {
+    const model = makeTotalsModel(null);
+    const component = makeComponent(model);
+    jest.spyOn(component, 'stopLoading').mockImplementation(() => undefined);
+    const reset = jest.spyOn(
+      component.state.metricCalculator,
+      'resetCalculatedColumnWidths'
+    );
+
+    jest.spyOn(model, 'totalsConfig', 'get').mockReturnValue(COMPACT_TOTALS);
+    component.handleUpdate();
+    expect(reset).toHaveBeenCalledTimes(1);
+
+    component.handleUpdate();
+    expect(reset).toHaveBeenCalledTimes(1);
+  });
+});
+
 it('handles ctrl+shift+e to clear filters', () => {
   const component = makeComponent();
 
