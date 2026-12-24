@@ -335,8 +335,8 @@ class MockIrisGridTreeModel
     throw new Error('Not defined in mock');
   }
 
-  get totalsConfig(): never {
-    throw new Error('Not defined in mock');
+  get totalsConfig(): null {
+    return null;
   }
 
   set totalsConfig(totalsConfig: never) {
