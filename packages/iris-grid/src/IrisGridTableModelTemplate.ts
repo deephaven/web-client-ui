@@ -491,15 +491,76 @@ class IrisGridTableModelTemplate<
 
   private getCachedCompactTotalsRows = memoize(getCompactTotalsRows);
 
+  /**
+   * The operations of each column, including the default operation for columns
+   * without their own. Like separate rows, the default operation is only shown
+   * when it's one of the ordered operations.
+   */
+  private getCachedEffectiveOperationMap = memoize(
+    (
+      operationMap: UITotalsTableConfig['operationMap'],
+      operationOrder: readonly AggregationOperation[],
+      defaultOperation: string,
+      columns: readonly DhType.Column[]
+    ): UITotalsTableConfig['operationMap'] => {
+      if (
+        defaultOperation === AggregationOperation.SKIP ||
+        !operationOrder.includes(defaultOperation as AggregationOperation)
+      ) {
+        return operationMap;
+      }
+      const effectiveMap = { ...operationMap };
+      columns.forEach(({ name }) => {
+        if (effectiveMap[name] == null) {
+          effectiveMap[name] = [defaultOperation];
+        }
+      });
+      return effectiveMap;
+    }
+  );
+
   /** The compact arrangement of the totals rows, or null if each operation has its own row */
   private get compactTotalsRows(): readonly CompactTotalsRow[] | null {
     if (this.totals?.compactLayout !== true) {
       return null;
     }
+    const { operationMap, operationOrder, defaultOperation } = this.totals;
     return this.getCachedCompactTotalsRows(
-      this.totals.operationMap,
-      this.totals.operationOrder
+      this.getCachedEffectiveOperationMap(
+        operationMap,
+        operationOrder,
+        defaultOperation ?? AggregationOperation.SUM,
+        this.columns
+      ),
+      operationOrder
     );
+  }
+
+  /**
+   * Get the operation that labels a compact totals cell
+   * @param x The model column
+   * @param y The model row
+   * @returns The operation, or undefined if the cell isn't a labelled compact totals cell
+   */
+  private compactTotalsOperation(
+    x: ModelIndex,
+    y: ModelIndex
+  ): AggregationOperation | undefined {
+    const totalsRow = this.totalsRow(y);
+    if (totalsRow == null || this.compactTotalsRows == null) {
+      return undefined;
+    }
+    const operation = this.totalsOperation(x, totalsRow);
+    // The default operation only applies to columns it supports, so a column
+    // that only has the default operation may have no value for it
+    if (
+      operation != null &&
+      this.totals?.operationMap[this.columns[x]?.name] == null &&
+      this.dataForCell(x, y) === undefined
+    ) {
+      return undefined;
+    }
+    return operation;
   }
 
   private get totalsRowCount(): number {
@@ -856,9 +917,8 @@ class IrisGridTableModelTemplate<
   }
 
   tooltipForCell(column: ModelIndex, row: ModelIndex): string | null {
-    const totalsRow = this.totalsRow(row);
-    if (totalsRow != null && this.compactTotalsRows != null) {
-      const operation = this.totalsOperation(column, totalsRow);
+    if (this.totalsRow(row) != null && this.compactTotalsRows != null) {
+      const operation = this.compactTotalsOperation(column, row);
       return operation != null
         ? `${operation} of ${this.columns[column].name}`
         : null;
@@ -935,11 +995,7 @@ class IrisGridTableModelTemplate<
   }
 
   totalsLabelsForCell(x: ModelIndex, y: ModelIndex): readonly string[] | null {
-    const totalsRow = this.totalsRow(y);
-    if (totalsRow == null || this.compactTotalsRows == null) {
-      return null;
-    }
-    const operation = this.totalsOperation(x, totalsRow);
+    const operation = this.compactTotalsOperation(x, y);
     if (operation == null) {
       return null;
     }

@@ -558,6 +558,33 @@ describe('compact totals', () => {
     copyTotals();
   });
 
+  it('shows the default operation on columns without their own operations', async () => {
+    model.totalsConfig = {
+      ...TOTALS_CONFIG,
+      operationMap: {},
+      operationOrder: [SUM],
+      defaultOperation: SUM,
+    };
+    await model.totalsTablePromise;
+    // The default operation doesn't apply to column 2, so it has no value
+    model.copyTotalsData({
+      columns: [{ name: '0' }, { name: '1' }],
+      rows: [
+        {
+          get: (col: DhType.Column) => (col.name === '0' ? 10 : 11),
+          getFormat: () => null,
+        },
+      ],
+    } as unknown as DhType.ViewportData);
+
+    expect(model.floatingTopRowCount).toBe(1);
+    expect([0, 1].map(x => model.valueForCell(x, 0))).toEqual([10, 11]);
+    expect(model.totalsLabelsForCell(0, 0)).toEqual([SUM, 'Σ']);
+    expect(model.tooltipForCell(1, 0)).toBe('Sum of 1');
+    expect(model.totalsLabelsForCell(2, 0)).toBeNull();
+    expect(model.tooltipForCell(2, 0)).toBeNull();
+  });
+
   it('shows different operations in the same row and leaves free cells blank', () => {
     expect(model.floatingTopRowCount).toBe(2);
     expect(model.rowCount).toBe(7);
