@@ -1313,6 +1313,8 @@ describe('totals config helpers', () => {
         operationMap: { name_0: [AggregationOperation.COUNT] },
         operationOrder: [AggregationOperation.COUNT],
         showOnTop: false,
+        compactLayout: false,
+        labelStyle: 'full',
         defaultOperation: AggregationOperation.SKIP,
       });
     });
@@ -1607,6 +1609,37 @@ describe('dehydrated state omits default values', () => {
         columnHeaderGroups: [],
       };
       expect(hydrateAndDehydrateIrisGridState(saved)).toEqual(saved);
+    });
+
+    it('keeps compact totals settings', () => {
+      const saved: DehydratedIrisGridState = {
+        aggregationSettings: {
+          aggregations: [
+            { operation: AggregationOperation.SUM, selected: [], invert: true },
+          ],
+          showOnTop: false,
+          compactLayout: true,
+          labelStyle: 'symbol',
+        },
+        columnHeaderGroups: [],
+      };
+      expect(hydrateAndDehydrateIrisGridState(saved)).toEqual(saved);
+    });
+
+    it('hydrates aggregation settings saved without totals layout options', () => {
+      const aggregations = [
+        { operation: AggregationOperation.SUM, selected: [], invert: true },
+      ];
+      expect(
+        irisGridUtils.hydrateIrisGridState(model, {
+          aggregationSettings: { aggregations, showOnTop: true },
+        }).aggregationSettings
+      ).toEqual({
+        aggregations,
+        showOnTop: true,
+        compactLayout: false,
+        labelStyle: 'full',
+      });
     });
 
     it('saves full-shape state without its default values', () => {

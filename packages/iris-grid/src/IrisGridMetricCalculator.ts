@@ -422,6 +422,57 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
     return baseHeaderWidth + headerPadding;
   }
 
+  /**
+   * Calculate the width of a column's data, including the labels of totals
+   * cells, which go beside their values
+   * @param modelColumn ModelIndex of the column to get the data width for
+   * @param state The grid metric state
+   * @param maxColumnWidth The maximum width of the column
+   * @returns The calculated width of the column data
+   */
+  calculateColumnDataWidth(
+    modelColumn: ModelIndex,
+    state: IrisGridMetricState,
+    maxColumnWidth: number
+  ): number {
+    let columnWidth = super.calculateColumnDataWidth(
+      modelColumn,
+      state,
+      maxColumnWidth
+    );
+    const { context, model, theme } = state;
+    const { floatingTopRowCount, floatingBottomRowCount, rowCount } = model;
+    const { cellHorizontalPadding, font } = theme;
+    for (let i = 0; i < floatingTopRowCount + floatingBottomRowCount; i += 1) {
+      const row =
+        i < floatingTopRowCount ? i : rowCount - 1 - (i - floatingTopRowCount);
+      const modelRow = this.getModelRow(row, state);
+      const labels = model.totalsLabelsForCell(modelColumn, modelRow);
+      if (labels != null && labels.length > 0) {
+        const text = model.textForCell(modelColumn, modelRow);
+        const labelWidth =
+          this.calculateTextWidth(context, font, labels[0], maxColumnWidth) +
+          cellHorizontalPadding * 2;
+        const cellWidth =
+          text !== ''
+            ? labelWidth +
+              cellHorizontalPadding +
+              this.calculateTextWidth(
+                context,
+                font,
+                text,
+                Math.max(0, maxColumnWidth - labelWidth)
+              )
+            : labelWidth;
+        columnWidth = Math.max(
+          columnWidth,
+          Math.min(cellWidth, maxColumnWidth)
+        );
+      }
+    }
+    return columnWidth;
+  }
+
   // Original width of column header group content, including title, padding, icons, etc.
   // Does not include any rebalancing adjustments
   getColumnHeaderGroupWidth(

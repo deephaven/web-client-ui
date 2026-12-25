@@ -65,6 +65,7 @@ import {
   type PartitionConfig,
 } from './PartitionedGridModel';
 import { type IrisGridThemeType } from './IrisGridTheme';
+import { DEFAULT_TOTALS_LABEL_STYLE } from './TotalsLayout';
 
 const log = Log.module('IrisGridUtils');
 
@@ -284,6 +285,8 @@ export const DEFAULT_AGGREGATION_SETTINGS: Readonly<AggregationSettings> =
   Object.freeze({
     aggregations: EMPTY_ARRAY,
     showOnTop: false,
+    compactLayout: false,
+    labelStyle: DEFAULT_TOTALS_LABEL_STYLE,
   });
 
 /**
@@ -299,7 +302,10 @@ export const DEFAULT_AGGREGATION_SETTINGS: Readonly<AggregationSettings> =
  */
 export const IRIS_GRID_STATE_DEFAULTS = Object.freeze({
   advancedFilters: [],
-  aggregationSettings: DEFAULT_AGGREGATION_SETTINGS,
+  aggregationSettings: Object.freeze({
+    aggregations: EMPTY_ARRAY,
+    showOnTop: false,
+  }),
   customColumnFormatMap: [],
   columnAlignmentMap: [],
   isFilterBarShown: false,
@@ -1241,6 +1247,25 @@ class IrisGridUtils {
   }
 
   /**
+   * Remove the totals layout and labels from aggregation settings when they're
+   * the defaults, so the settings are saved as they were before those options
+   * @param aggregationSettings The aggregation settings to save
+   * @returns The settings to save
+   */
+  static dehydrateAggregationSettings(
+    aggregationSettings: AggregationSettings
+  ): AggregationSettings {
+    const { compactLayout, labelStyle, ...settings } = aggregationSettings;
+    return {
+      ...settings,
+      ...(compactLayout === true ? { compactLayout } : {}),
+      ...(labelStyle != null && labelStyle !== DEFAULT_TOTALS_LABEL_STYLE
+        ? { labelStyle }
+        : {}),
+    };
+  }
+
+  /**
    * Hydrate model totals config for a standalone aggregations view
    * (no rollup). Returns `null` when there are no active aggregations
    * or when a rollup is active (in which case aggregations are folded
@@ -1272,6 +1297,8 @@ class IrisGridUtils {
       operationMap: IrisGridUtils.getOperationMap(columns, aggregations),
       operationOrder: IrisGridUtils.getOperationOrder(aggregations),
       showOnTop: aggregationSettings.showOnTop,
+      compactLayout: aggregationSettings.compactLayout ?? false,
+      labelStyle: aggregationSettings.labelStyle ?? DEFAULT_TOTALS_LABEL_STYLE,
       defaultOperation: AggregationOperation.SKIP,
     } as UITotalsTableConfig;
   }
@@ -1677,7 +1704,8 @@ class IrisGridUtils {
     // Return value will be serialized, should not contain undefined
     return removeIrisGridStateDefaults({
       advancedFilters: this.dehydrateAdvancedFilters(columns, advancedFilters),
-      aggregationSettings,
+      aggregationSettings:
+        IrisGridUtils.dehydrateAggregationSettings(aggregationSettings),
       customColumnFormatMap: [...customColumnFormatMap],
       columnAlignmentMap: [...columnAlignmentMap],
       isFilterBarShown,
@@ -1800,7 +1828,11 @@ class IrisGridUtils {
         advancedFilters,
         formatter.timeZone
       ),
-      aggregationSettings,
+      aggregationSettings: {
+        // Settings saved before compact totals don't have the newer fields
+        ...DEFAULT_AGGREGATION_SETTINGS,
+        ...aggregationSettings,
+      },
       customColumnFormatMap: new Map(customColumnFormatMap),
       columnAlignmentMap: new Map(columnAlignmentMap),
       isFilterBarShown,

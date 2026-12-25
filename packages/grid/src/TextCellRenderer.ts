@@ -4,7 +4,7 @@ import CellRenderer from './CellRenderer';
 import { isExpandableGridModel } from './ExpandableGridModel';
 import { type VisibleIndex } from './GridMetrics';
 import { type GridRenderState } from './GridRendererTypes';
-import { type GridFont } from './GridTheme';
+import { type GridFont, type GridTheme } from './GridTheme';
 import GridUtils, { type TokenBox, type Token } from './GridUtils';
 import memoizeClear from './memoizeClear';
 import type TokenBoxCellRenderer from './TokenBoxCellRenderer';
@@ -106,43 +106,15 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
           // Measuring is only needed to position tokens and their underlines
           context.fillText(truncatedText, textX, textY);
         } else {
-          let tokenIndex = 0;
-          let textStart = 0;
-          let left = textX;
-          const { actualBoundingBoxDescent } =
-            context.measureText(truncatedText);
-
-          while (textStart < truncatedText.length) {
-            const nextToken = tokens[tokenIndex];
-            const token = textStart === nextToken?.start ? nextToken : null;
-            const textEnd =
-              token?.end ?? nextToken?.start ?? truncatedText.length;
-            const value = truncatedText.substring(textStart, textEnd);
-            const { width } = context.measureText(value);
-
-            // Set the styling based on the token, then draw the text
-            if (token != null) {
-              const widthOfUnderline = value.endsWith('…')
-                ? width - context.measureText('…').width
-                : width;
-              context.fillStyle = theme.hyperlinkColor;
-              context.fillText(value, left, textY);
-              context.fillRect(
-                left,
-                textY + actualBoundingBoxDescent,
-                widthOfUnderline,
-                1
-              );
-            } else {
-              context.fillStyle = color;
-              context.fillText(value, left, textY);
-            }
-
-            left += width;
-            textStart = textEnd;
-            if (token != null) tokenIndex += 1;
-          }
-          context.fillStyle = color;
+          this.drawTokenizedText(
+            context,
+            theme,
+            truncatedText,
+            tokens,
+            textX,
+            textY,
+            color
+          );
         }
       }
 
@@ -158,6 +130,63 @@ class TextCellRenderer extends CellRenderer implements TokenBoxCellRenderer {
     ) {
       this.drawCellRowTreeMarker(context, state, row);
     }
+  }
+
+  /**
+   * Draw text with its tokens (e.g. links) styled and underlined, one segment
+   * at a time starting from `x`
+   * @param context The canvas rendering context
+   * @param theme The grid theme
+   * @param text The text to draw, already truncated to fit
+   * @param tokens The tokens in the text
+   * @param x The x coordinate to start drawing at
+   * @param y The y coordinate of the text
+   * @param color The color of text outside tokens
+   */
+  protected drawTokenizedText(
+    context: CanvasRenderingContext2D,
+    theme: GridTheme,
+    text: string,
+    tokens: readonly Token[],
+    x: number,
+    y: number,
+    color: string
+  ): void {
+    let tokenIndex = 0;
+    let textStart = 0;
+    let left = x;
+    const { actualBoundingBoxDescent } = context.measureText(text);
+
+    while (textStart < text.length) {
+      const nextToken = tokens[tokenIndex];
+      const token = textStart === nextToken?.start ? nextToken : null;
+      const textEnd = token?.end ?? nextToken?.start ?? text.length;
+      const value = text.substring(textStart, textEnd);
+      const { width } = context.measureText(value);
+
+      // Set the styling based on the token, then draw the text
+      if (token != null) {
+        const widthOfUnderline = value.endsWith('…')
+          ? width - context.measureText('…').width
+          : width;
+        context.fillStyle = theme.hyperlinkColor;
+        context.fillText(value, left, y);
+        context.fillRect(
+          left,
+          y + actualBoundingBoxDescent,
+          widthOfUnderline,
+          1
+        );
+      } else {
+        context.fillStyle = color;
+        context.fillText(value, left, y);
+      }
+
+      left += width;
+      textStart = textEnd;
+      if (token != null) tokenIndex += 1;
+    }
+    context.fillStyle = color;
   }
 
   /**

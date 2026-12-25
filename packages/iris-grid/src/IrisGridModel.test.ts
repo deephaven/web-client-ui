@@ -7,6 +7,7 @@ import type {
   TreeTable,
 } from '@deephaven/jsapi-types';
 import { Formatter } from '@deephaven/jsapi-utils';
+import { TestUtils } from '@deephaven/test-utils';
 import IrisGridModel from './IrisGridModel';
 import IrisGridTestUtils from './IrisGridTestUtils';
 import { type UITotalsTableConfig } from './CommonTypes';
@@ -221,6 +222,28 @@ describe('totals table tests', () => {
 
     await waitFor(() => expect(table.close).toHaveBeenCalled());
     expect(totalsTable.close).toHaveBeenCalled();
+  });
+
+  it('returns the totals config it was given', () => {
+    model.totalsConfig = TOTALS_CONFIG;
+    expect(model.totalsConfig).toBe(TOTALS_CONFIG);
+  });
+
+  it('keeps the totals table when only the compact layout or labels change', async () => {
+    model.totalsConfig = TOTALS_CONFIG;
+    // Let the totals table finish loading
+    await TestUtils.flushPromises();
+
+    const compactConfig: UITotalsTableConfig = {
+      ...TOTALS_CONFIG,
+      compactLayout: true,
+      labelStyle: 'symbol',
+    };
+    model.totalsConfig = compactConfig;
+
+    expect(model.totalsConfig).toBe(compactConfig);
+    expect(table.getTotalsTable).toHaveBeenCalledTimes(1);
+    expect(totalsTable.close).not.toHaveBeenCalled();
   });
 
   it('closes the totals table correctly after nulling the config', async () => {

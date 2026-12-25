@@ -692,6 +692,19 @@ abstract class IrisGridModel<
     return null;
   }
 
+  /**
+   * Get the labels that name the aggregation in a totals cell
+   * @param column The model column
+   * @param row The model row
+   * @returns The labels from longest to shortest, or null to draw the cell without a label
+   */
+  totalsLabelsForCell(
+    column: ModelIndex,
+    row: ModelIndex
+  ): readonly string[] | null {
+    return null;
+  }
+
   getColumnRestrictions(column: ModelIndex): ColumnRestriction[] {
     const c = this.columns[column];
     return (

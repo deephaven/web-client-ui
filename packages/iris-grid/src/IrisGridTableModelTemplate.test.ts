@@ -514,6 +514,125 @@ describe('copyTotalsData', () => {
   });
 });
 
+describe('compact totals', () => {
+  const { AVG, SUM } = AggregationOperation;
+  const TOTALS_CONFIG: UITotalsTableConfig = {
+    operationMap: { '0': [SUM], '1': [SUM, AVG], '2': [AVG] },
+    operationOrder: [SUM, AVG],
+    showOnTop: true,
+    compactLayout: true,
+    labelStyle: 'full',
+    defaultOperation: AggregationOperation.SKIP,
+  };
+  const TOTALS_VALUES: Record<string, number> = {
+    '0': 10,
+    '1__Sum': 11,
+    '1__Avg': 21,
+    '2': 22,
+  };
+
+  let model: IrisGridTableModelTemplate;
+  let totalsTable: DhType.TotalsTable;
+
+  function copyTotals(): void {
+    model.copyTotalsData({
+      columns: Object.keys(TOTALS_VALUES).map(name => ({ name })),
+      rows: [
+        {
+          get: (col: DhType.Column) => TOTALS_VALUES[col.name],
+          getFormat: () => null,
+        },
+      ],
+    } as unknown as DhType.ViewportData);
+  }
+
+  beforeEach(async () => {
+    model = makeModel(irisGridTestUtils.makeColumns(3), 5);
+    totalsTable = {
+      columns: Object.keys(TOTALS_VALUES).map(name => ({ name, type: 'int' })),
+      close: jest.fn(),
+    } as unknown as DhType.TotalsTable;
+    model.table.getTotalsTable = jest.fn(() => Promise.resolve(totalsTable));
+    model.totalsConfig = TOTALS_CONFIG;
+    await model.totalsTablePromise;
+    copyTotals();
+  });
+
+  it('shows the default operation on columns without their own operations', async () => {
+    model.totalsConfig = {
+      ...TOTALS_CONFIG,
+      operationMap: {},
+      operationOrder: [SUM],
+      defaultOperation: SUM,
+    };
+    await model.totalsTablePromise;
+    // The default operation doesn't apply to column 2, so it has no value
+    model.copyTotalsData({
+      columns: [{ name: '0' }, { name: '1' }],
+      rows: [
+        {
+          get: (col: DhType.Column) => (col.name === '0' ? 10 : 11),
+          getFormat: () => null,
+        },
+      ],
+    } as unknown as DhType.ViewportData);
+
+    expect(model.floatingTopRowCount).toBe(1);
+    expect([0, 1].map(x => model.valueForCell(x, 0))).toEqual([10, 11]);
+    expect(model.totalsLabelsForCell(0, 0)).toEqual([SUM, 'Σ']);
+    expect(model.tooltipForCell(1, 0)).toBe('Sum of 1');
+    expect(model.totalsLabelsForCell(2, 0)).toBeNull();
+    expect(model.tooltipForCell(2, 0)).toBeNull();
+  });
+
+  it('shows different operations in the same row and leaves free cells blank', () => {
+    expect(model.floatingTopRowCount).toBe(2);
+    expect(model.rowCount).toBe(7);
+    expect([0, 1, 2].map(x => model.valueForCell(x, 0))).toEqual([
+      10,
+      11,
+      undefined,
+    ]);
+    expect([0, 1, 2].map(x => model.valueForCell(x, 1))).toEqual([
+      undefined,
+      21,
+      22,
+    ]);
+  });
+
+  it('labels each populated cell, and names the operation and column on hover', () => {
+    expect(model.totalsLabelsForCell(1, 1)).toEqual([AVG, 'μ']);
+    expect(model.totalsLabelsForCell(0, 1)).toBeNull();
+    expect(model.totalsLabelsForCell(0, 2)).toBeNull();
+    expect(model.tooltipForCell(1, 1)).toBe('Avg of 1');
+    expect(model.textForRowFooter(0)).toBe('');
+  });
+
+  it('copies only the value of a cell', () => {
+    expect(model.textForCell(1, 1)).toBe('21');
+  });
+
+  it('changes the layout and labels without getting a new totals table', () => {
+    model.totalsConfig = { ...TOTALS_CONFIG, labelStyle: 'none' };
+    expect(model.totalsLabelsForCell(1, 1)).toBeNull();
+    expect(model.tooltipForCell(1, 1)).toBe('Avg of 1');
+
+    model.totalsConfig = { ...TOTALS_CONFIG, compactLayout: false };
+    expect(model.valueForCell(2, 0)).toBeUndefined();
+    expect(model.valueForCell(1, 1)).toBe(21);
+    expect(model.totalsLabelsForCell(1, 1)).toBeNull();
+    expect(model.textForRowFooter(0)).toBe(SUM);
+
+    expect(model.table.getTotalsTable).toHaveBeenCalledTimes(1);
+    expect(totalsTable.close).not.toHaveBeenCalled();
+  });
+
+  it('gets a new totals table when the aggregations change', () => {
+    model.totalsConfig = { ...TOTALS_CONFIG, operationOrder: [AVG, SUM] };
+    expect(model.table.getTotalsTable).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('handleCustomColumnsChanged', () => {
   it('removes missing columns from column header groups and re-indexes them', () => {
     const columns = irisGridTestUtils.makeColumns(3, 'name_');

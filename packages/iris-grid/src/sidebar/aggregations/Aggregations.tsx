@@ -10,6 +10,7 @@ import {
 } from '@deephaven/icons';
 import Log from '@deephaven/log';
 import {
+  Checkbox,
   DraggableItemList,
   DragUtils,
   Option,
@@ -23,6 +24,10 @@ import { type ModelIndex } from '@deephaven/grid';
 import type { dh as DhType } from '@deephaven/jsapi-types';
 import AggregationOperation from './AggregationOperation';
 import AggregationUtils, { SELECTABLE_OPTIONS } from './AggregationUtils';
+import {
+  DEFAULT_TOTALS_LABEL_STYLE,
+  type TotalsLabelStyle,
+} from '../../TotalsLayout';
 import './Aggregations.css';
 
 const log = Log.module('Aggregations');
@@ -36,6 +41,12 @@ export type Aggregation = {
 export type AggregationSettings = {
   aggregations: readonly Aggregation[];
   showOnTop: boolean;
+
+  /** Show different aggregations in the same totals row where they're on different columns. Defaults to false. */
+  compactLayout?: boolean;
+
+  /** How aggregations are labelled in compact totals rows. Defaults to full names. */
+  labelStyle?: TotalsLabelStyle;
 };
 
 export type AggregationsProps = {
@@ -59,7 +70,12 @@ function Aggregations({
   onEdit,
   dh,
 }: AggregationsProps): JSX.Element {
-  const { aggregations, showOnTop } = settings;
+  const {
+    aggregations,
+    showOnTop,
+    compactLayout = false,
+    labelStyle = DEFAULT_TOTALS_LABEL_STYLE,
+  } = settings;
   const options = useMemo(
     () =>
       SELECTABLE_OPTIONS.filter(
@@ -100,6 +116,20 @@ function Aggregations({
   const changeShowOnTop = useCallback(
     (newShowOnTop: boolean) => {
       changeSettings({ showOnTop: newShowOnTop });
+    },
+    [changeSettings]
+  );
+
+  const handleCompactLayoutChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      changeSettings({ compactLayout: event.target.checked });
+    },
+    [changeSettings]
+  );
+
+  const handleLabelStyleChange = useCallback(
+    (value: string) => {
+      changeSettings({ labelStyle: value as TotalsLabelStyle });
     },
     [changeSettings]
   );
@@ -309,29 +339,54 @@ function Aggregations({
       {isAggregationsShown && (
         <>
           {!isRollup && (
-            <div>
-              <label id="placement-options-label">Placement:&nbsp;</label>
-              <RadioGroup
-                aria-labelledby="placement-options-label"
-                marginStart="size-125"
-                orientation="horizontal"
-                onChange={handleShowOnTopChange}
-                value={`${showOnTop}`}
+            <>
+              <div>
+                <label id="placement-options-label">Placement:&nbsp;</label>
+                <RadioGroup
+                  aria-labelledby="placement-options-label"
+                  marginStart="size-125"
+                  orientation="horizontal"
+                  onChange={handleShowOnTopChange}
+                  value={`${showOnTop}`}
+                >
+                  <Radio
+                    value="true"
+                    isDisabled={!availablePlacements.includes('top')}
+                  >
+                    Top
+                  </Radio>
+                  <Radio
+                    value="false"
+                    isDisabled={!availablePlacements.includes('bottom')}
+                  >
+                    Bottom
+                  </Radio>
+                </RadioGroup>
+              </div>
+              <Checkbox
+                className="compact-totals"
+                checked={compactLayout}
+                onChange={handleCompactLayoutChange}
               >
-                <Radio
-                  value="true"
-                  isDisabled={!availablePlacements.includes('top')}
-                >
-                  Top
-                </Radio>
-                <Radio
-                  value="false"
-                  isDisabled={!availablePlacements.includes('bottom')}
-                >
-                  Bottom
-                </Radio>
-              </RadioGroup>
-            </div>
+                Compact rows
+              </Checkbox>
+              {compactLayout && (
+                <div>
+                  <label id="totals-label-style-label">Labels:&nbsp;</label>
+                  <RadioGroup
+                    aria-labelledby="totals-label-style-label"
+                    marginStart="size-125"
+                    orientation="horizontal"
+                    onChange={handleLabelStyleChange}
+                    value={labelStyle}
+                  >
+                    <Radio value="full">Names</Radio>
+                    <Radio value="symbol">Symbols</Radio>
+                    <Radio value="none">Hidden</Radio>
+                  </RadioGroup>
+                </div>
+              )}
+            </>
           )}
           <DragDropContext
             onDragStart={handleDragStart}
