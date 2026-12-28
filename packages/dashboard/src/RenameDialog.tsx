@@ -72,7 +72,8 @@ export default class RenameDialog extends PureComponent<
   }
 
   handleRenameDialogOpened(): void {
-    this.renameInputRef?.current?.focus();
+    this.renameInputRef.current?.focus();
+    this.renameInputRef.current?.select();
   }
 
   handleRenameInputChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -112,6 +113,10 @@ export default class RenameDialog extends PureComponent<
           event.stopPropagation();
         }}
         onMouseUp={event => {
+          event.stopPropagation();
+        }}
+        onKeyDown={event => {
+          // Typing a name must not trigger the shortcuts of the panel or dashboard behind the dialog
           event.stopPropagation();
         }}
       >

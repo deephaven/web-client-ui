@@ -20,6 +20,7 @@ export { WrapWidgetPlugin } from './WidgetLoaderPlugin';
 export { default as WidgetLoaderPlugin } from './WidgetLoaderPlugin';
 export { default as WidgetLoaderPluginConfig } from './WidgetLoaderPluginConfig';
 export * from './WidgetLoaderUtils';
+export * from './controls/AppControlsMenu';
 export { default as ControlType } from './controls/ControlType';
 export { default as LinkerUtils } from './linker/LinkerUtils';
 export type { Link } from './linker/LinkerUtils';

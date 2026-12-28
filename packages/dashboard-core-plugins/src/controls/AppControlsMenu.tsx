@@ -13,7 +13,6 @@ import {
   DropdownMenu,
   GLOBAL_SHORTCUTS,
 } from '@deephaven/components';
-import { ControlType, ToolType } from '@deephaven/dashboard-core-plugins';
 import { SHORTCUTS as IRIS_GRID_SHORTCUTS } from '@deephaven/iris-grid';
 import {
   dhInput,
@@ -24,6 +23,8 @@ import {
   vsDeviceCamera,
 } from '@deephaven/icons';
 import { assertNotNull } from '@deephaven/utils';
+import ControlType from './ControlType';
+import ToolType from '../linker/ToolType';
 
 const MINIMUM_DRAG_DISTANCE = 10;
 
@@ -137,14 +138,25 @@ function DragSourceMenuItem(props: DragSourceMenuItemProps): JSX.Element {
   );
 }
 
-interface AppControlsMenuProps {
+export interface AppControlsMenuProps {
   handleControlSelect: (type: string, event: Event) => void;
-  handleToolSelect: (type: string) => void;
+  handleToolSelect: (type: (typeof ToolType)[keyof typeof ToolType]) => void;
   onClearFilter: () => void;
+  /**
+   * Actions to add to the menu. Use `order` to place them among the built-in
+   * actions, e.g. an order above 60 adds an action after Clear All Filters.
+   */
+  additionalActions?: DropdownAction[];
 }
 
-function AppControlsMenu(props: AppControlsMenuProps): ReactElement {
-  const { handleControlSelect, handleToolSelect, onClearFilter } = props;
+const EMPTY_ACTIONS: DropdownAction[] = [];
+
+export function AppControlsMenu({
+  handleControlSelect,
+  handleToolSelect,
+  onClearFilter,
+  additionalActions = EMPTY_ACTIONS,
+}: AppControlsMenuProps): ReactElement {
   const controlMenuActions: DropdownAction[] = useMemo(
     () => [
       {
@@ -211,8 +223,9 @@ function AppControlsMenu(props: AppControlsMenuProps): ReactElement {
         order: 60,
         shortcut: IRIS_GRID_SHORTCUTS.TABLE.CLEAR_ALL_FILTERS,
       },
+      ...additionalActions,
     ],
-    [handleControlSelect, handleToolSelect, onClearFilter]
+    [handleControlSelect, handleToolSelect, onClearFilter, additionalActions]
   );
 
   return (

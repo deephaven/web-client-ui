@@ -22,6 +22,7 @@ export * from './PanelManager';
 export * from './PanelEvent';
 export * from './NavigationEvent';
 export { default as PanelErrorBoundary } from './PanelErrorBoundary';
+export { default as RenameDialog } from './RenameDialog';
 export { default as PanelManager } from './PanelManager';
 export { default as TabEvent } from './TabEvent';
 export * from './useDashboardId';
