@@ -6,7 +6,10 @@ import dh from '@deephaven/jsapi-shim';
 import { DateTimeColumnFormatter } from '@deephaven/jsapi-utils';
 import { type WorkspaceSettings } from '@deephaven/redux';
 import { assertNotNull } from '@deephaven/utils';
-import { FormattingSectionContent } from './FormattingSectionContent';
+import {
+  FormattingSectionContent,
+  type FormattingSectionContentOwnProps,
+} from './FormattingSectionContent';
 
 const DEFAULT_DECIMAL_STRING = '###,#00.00';
 const DEFAULT_INTEGER_STRING = '###,000';
@@ -45,6 +48,7 @@ function renderSectionContent({
   },
   defaults = makeDefaults(),
   truncateNumbersWithPound = false,
+  editableProps = {} as FormattingSectionContentOwnProps,
 } = {}) {
   return render(
     <ApiContext.Provider value={dh}>
@@ -62,6 +66,8 @@ function renderSectionContent({
         defaultDecimalFormatOptions={defaultDecimalFormatOptions}
         defaultIntegerFormatOptions={defaultIntegerFormatOptions}
         defaults={defaults}
+        // eslint-disable-next-line react/jsx-props-no-spreading
+        {...editableProps}
       />
     </ApiContext.Provider>
   );
@@ -201,5 +207,49 @@ describe('default integer formatting', () => {
         defaultIntegerFormatOptions: undefined,
       })
     );
+  });
+});
+
+describe('editability', () => {
+  it('enables all inputs by default', () => {
+    renderSectionContent();
+    expect(screen.getByLabelText('Time zone')).toBeEnabled();
+    expect(screen.getByLabelText('Decimal')).toBeEnabled();
+    expect(screen.getByLabelText('Integer')).toBeEnabled();
+    expect(
+      screen.getByRole('checkbox', { name: 'Show truncated numbers as ###' })
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('checkbox', { name: 'Show empty strings as empty' })
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('checkbox', { name: 'Show null strings as null' })
+    ).toBeEnabled();
+  });
+
+  it('disables inputs that are not editable', () => {
+    renderSectionContent({
+      editableProps: {
+        isTimeZoneEditable: false,
+        isDefaultDecimalFormatEditable: false,
+        isDefaultIntegerFormatEditable: false,
+        isTruncateNumbersWithPoundEditable: false,
+        isShowEmptyStringsEditable: false,
+        isShowNullStringsEditable: false,
+      },
+    });
+    expect(screen.getByLabelText('Time zone')).toBeDisabled();
+    expect(screen.getByLabelText('Decimal')).toBeDisabled();
+    expect(screen.getByLabelText('Integer')).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: 'Show truncated numbers as ###' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: 'Show empty strings as empty' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: 'Show null strings as null' })
+    ).toBeDisabled();
+    expect(screen.getByLabelText('DateTime')).toBeEnabled();
   });
 });

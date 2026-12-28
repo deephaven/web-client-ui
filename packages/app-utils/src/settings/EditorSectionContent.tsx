@@ -1,5 +1,4 @@
 import React, { useCallback, useState } from 'react';
-import { useDispatch } from 'react-redux';
 import {
   Switch,
   ActionButton,
@@ -10,6 +9,7 @@ import {
   Content,
 } from '@deephaven/components';
 import { useAppSelector } from '@deephaven/dashboard';
+import Log from '@deephaven/log';
 import { getNotebookSettings, updateNotebookSettings } from '@deephaven/redux';
 import { vsSettings } from '@deephaven/icons';
 import {
@@ -18,27 +18,54 @@ import {
   RUFF_DEFAULT_SETTINGS,
 } from '@deephaven/console';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import useSettingsDispatch from './useSettingsDispatch';
 
-export function EditorSectionContent(): JSX.Element {
+const log = Log.module('EditorSectionContent');
+
+function handleSaveError(error: unknown): void {
+  log.error('Unable to save notebook settings', error);
+}
+
+export interface EditorSectionContentProps {
+  /**
+   * Ruff settings used when the user hasn't customized them.
+   * Defaults to the Ruff settings bundled with the console.
+   */
+  ruffDefaultSettings?: Record<string, unknown>;
+
+  /** Whether the user can toggle Ruff and change its settings. Read-only if false. */
+  isRuffEditable?: boolean;
+}
+
+export function EditorSectionContent({
+  ruffDefaultSettings = RUFF_DEFAULT_SETTINGS,
+  isRuffEditable = true,
+}: EditorSectionContentProps): JSX.Element {
   const notebookSettings = useAppSelector(getNotebookSettings);
-  const dispatch = useDispatch();
+  const dispatch = useSettingsDispatch();
   const {
     isMinimapEnabled,
     formatOnSave,
     python: { linter: ruffSettings = {} } = {},
   } = notebookSettings;
-  const { isEnabled: ruffEnabled, config: ruffConfig = RUFF_DEFAULT_SETTINGS } =
+  const { isEnabled: ruffEnabled, config: ruffConfig = ruffDefaultSettings } =
     ruffSettings;
 
   const handleMinimapChange = useCallback(
-    (newValue: boolean) =>
-      dispatch(updateNotebookSettings({ isMinimapEnabled: newValue })),
+    (newValue: boolean) => {
+      dispatch(updateNotebookSettings({ isMinimapEnabled: newValue })).catch(
+        handleSaveError
+      );
+    },
     [dispatch]
   );
 
   const handleFormatOnSaveChange = useCallback(
-    (newValue: boolean) =>
-      dispatch(updateNotebookSettings({ formatOnSave: newValue })),
+    (newValue: boolean) => {
+      dispatch(updateNotebookSettings({ formatOnSave: newValue })).catch(
+        handleSaveError
+      );
+    },
     [dispatch]
   );
 
@@ -48,7 +75,7 @@ export function EditorSectionContent(): JSX.Element {
         updateNotebookSettings({
           python: { linter: { ...ruffSettings, isEnabled: newValue } },
         })
-      );
+      ).catch(handleSaveError);
       MonacoProviders.isRuffEnabled = newValue;
       MonacoProviders.setRuffSettings(ruffConfig);
     },
@@ -63,17 +90,16 @@ export function EditorSectionContent(): JSX.Element {
             linter: {
               ...ruffSettings,
               config:
-                JSON.stringify(newValue) ===
-                JSON.stringify(RUFF_DEFAULT_SETTINGS)
+                JSON.stringify(newValue) === JSON.stringify(ruffDefaultSettings)
                   ? undefined
                   : newValue,
             },
           },
         })
-      );
+      ).catch(handleSaveError);
       MonacoProviders.setRuffSettings(newValue);
     },
-    [dispatch, ruffSettings]
+    [dispatch, ruffSettings, ruffDefaultSettings]
   );
 
   const val = JSON.stringify(ruffConfig, null, 2);
@@ -123,6 +149,7 @@ export function EditorSectionContent(): JSX.Element {
       </div>
       <div className="form-row pl-1">
         <Switch
+          isDisabled={!isRuffEditable}
           isSelected={ruffEnabled}
           onChange={handleRuffEnabledChange}
           marginEnd={0}
@@ -135,7 +162,7 @@ export function EditorSectionContent(): JSX.Element {
           <Icon>
             <FontAwesomeIcon icon={vsSettings} />
           </Icon>
-          <Text>Customize Ruff Settings</Text>
+          <Text>{isRuffEditable ? 'Customize' : 'View'} Ruff Settings</Text>
         </ActionButton>
       </div>
       {isRuffSettingsOpen && (
@@ -144,6 +171,8 @@ export function EditorSectionContent(): JSX.Element {
           isOpen={isRuffSettingsOpen}
           onClose={handleRuffSettingsClose}
           onSave={handleRuffSettingsSave}
+          defaultSettings={ruffDefaultSettings}
+          readOnly={!isRuffEditable}
         />
       )}
     </>
