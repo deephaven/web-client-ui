@@ -173,14 +173,6 @@ function IrisGridModelUpdater({
     [model, selectDistinctColumns]
   );
   useOnChange(
-    function updateTotalsConfig() {
-      if (isTotalsAvailable) {
-        model.totalsConfig = totalsConfig;
-      }
-    },
-    [model, isTotalsAvailable, totalsConfig]
-  );
-  useOnChange(
     function updateColumnHeaderGroups() {
       model.columnHeaderGroups = columnHeaderGroups;
     },
@@ -203,6 +195,14 @@ function IrisGridModelUpdater({
       }
     },
     [model, frozenColumns]
+  );
+  useEffect(
+    function updateTotalsConfig() {
+      if (isTotalsAvailable) {
+        model.totalsConfig = totalsConfig;
+      }
+    },
+    [model, isTotalsAvailable, totalsConfig]
   );
   useEffect(
     function updatePendingRowCount() {
