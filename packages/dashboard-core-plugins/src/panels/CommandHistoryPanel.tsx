@@ -89,6 +89,13 @@ class CommandHistoryPanel extends Component<
     }
   }
 
+  componentDidUpdate(prevProps: CommandHistoryPanelProps): void {
+    const { commandHistoryStorage } = this.props;
+    if (commandHistoryStorage !== prevProps.commandHistoryStorage) {
+      this.reloadTable();
+    }
+  }
+
   componentWillUnmount(): void {
     const { glEventHub } = this.props;
     glEventHub.off(ConsoleEvent.FOCUS_HISTORY, this.handleFocusHistory);
@@ -135,6 +142,15 @@ class CommandHistoryPanel extends Component<
       language: undefined,
       table: undefined,
     });
+  }
+
+  reloadTable(): void {
+    this.pending.cancel();
+    this.setState({ table: undefined });
+    const { language, sessionId } = this.state;
+    if (language != null && sessionId != null) {
+      this.loadTable();
+    }
   }
 
   handleSendToNotebook(
@@ -218,14 +234,19 @@ class CommandHistoryPanel extends Component<
 
 const mapStateToProps = (
   state: RootState,
-  ownProps: { localDashboardId: string }
+  ownProps: {
+    localDashboardId: string;
+    commandHistoryStorage?: CommandHistoryStorage;
+  }
 ): Pick<
   CommandHistoryPanelProps,
   'commandHistoryStorage' | 'language' | 'session' | 'sessionId'
 > => {
-  const commandHistoryStorage = getCommandHistoryStorage(
-    state
-  ) as CommandHistoryStorage;
+  // Hosts with more than one history storage (e.g. one per worker kind) pass
+  // the storage for the current session, which takes precedence over redux
+  const commandHistoryStorage =
+    ownProps.commandHistoryStorage ??
+    (getCommandHistoryStorage(state) as CommandHistoryStorage);
   const sessionWrapper = getDashboardSessionWrapper(
     state,
     ownProps.localDashboardId
