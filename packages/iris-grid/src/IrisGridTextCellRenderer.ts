@@ -112,10 +112,14 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
         fontWidthsUpper.get(font),
         truncationChar
       );
+      // Truncation keeps at least one character, which can still be wider than
+      // the room beside the label. Draw no value rather than over the label.
+      const isTooWide =
+        truncated !== text && context.measureText(truncated).width > available;
       if (font !== theme.font) {
         context.font = theme.font;
       }
-      return truncated;
+      return isTooWide ? '' : truncated;
     };
     const getTextWidth = (labelWidth: number): number =>
       width - labelWidth - gap;

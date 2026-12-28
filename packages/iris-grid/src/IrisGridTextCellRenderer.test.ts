@@ -141,6 +141,13 @@ describe('totals cells with labels', () => {
     expect(jest.mocked(fillText).mock.calls[1][0]).not.toBe('123');
   });
 
+  it('draws no value when even its truncation character would overlap the label', () => {
+    // 1px is left beside "Σ", narrower than the 10px truncation character
+    const { fillText } = drawTotalsCell(26);
+    expect(fillText).toHaveBeenCalledWith('Σ', 5, 10);
+    expect(fillText).toHaveBeenCalledTimes(1);
+  });
+
   it('clips the label and value to the cell', () => {
     const context = drawTotalsCell(10);
     expect(context.rect).toHaveBeenCalledWith(0, 0, 10, 20);
