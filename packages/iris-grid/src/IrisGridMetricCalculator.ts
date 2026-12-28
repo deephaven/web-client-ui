@@ -440,9 +440,21 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
       state,
       maxColumnWidth
     );
-    const { context, model, theme } = state;
+    const { context, model, theme, width } = state;
     const { floatingTopRowCount, floatingBottomRowCount, rowCount } = model;
-    const { cellHorizontalPadding, font } = theme;
+    const {
+      cellHorizontalPadding,
+      font,
+      rowHeaderWidth,
+      rowFooterWidth,
+      scrollBarSize,
+    } = theme;
+    // Totals cells are capped like the other data, relative to the grid width
+    const maxDataWidth = Math.min(
+      maxColumnWidth,
+      (width - rowHeaderWidth - scrollBarSize - rowFooterWidth) *
+        GridMetricCalculator.MAX_COLUMN_WIDTH
+    );
     for (let i = 0; i < floatingTopRowCount + floatingBottomRowCount; i += 1) {
       const row =
         i < floatingTopRowCount ? i : rowCount - 1 - (i - floatingTopRowCount);
@@ -451,7 +463,7 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
       if (labels != null && labels.length > 0) {
         const text = model.textForCell(modelColumn, modelRow);
         const labelWidth =
-          this.calculateTextWidth(context, font, labels[0], maxColumnWidth) +
+          this.calculateTextWidth(context, font, labels[0], maxDataWidth) +
           cellHorizontalPadding * 2;
         const cellWidth =
           text !== ''
@@ -461,13 +473,10 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
                 context,
                 font,
                 text,
-                Math.max(0, maxColumnWidth - labelWidth)
+                Math.max(0, maxDataWidth - labelWidth)
               )
             : labelWidth;
-        columnWidth = Math.max(
-          columnWidth,
-          Math.min(cellWidth, maxColumnWidth)
-        );
+        columnWidth = Math.max(columnWidth, Math.min(cellWidth, maxDataWidth));
       }
     }
     return columnWidth;

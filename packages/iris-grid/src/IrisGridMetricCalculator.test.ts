@@ -644,7 +644,8 @@ describe('calculateColumnDataWidth', () => {
 
   function calculateWidth(
     labels: readonly string[] | null,
-    maxColumnWidth = 500
+    maxColumnWidth = 500,
+    gridWidth = 1000
   ): number {
     const calculator = new IrisGridMetricCalculator();
     jest
@@ -655,6 +656,7 @@ describe('calculateColumnDataWidth', () => {
       .spyOn(calculator, 'calculateTextWidth')
       .mockImplementation((context, font, text) => text.length * 10);
     const state = createMockProxy<IrisGridMetricState>({
+      width: gridWidth,
       model: createMockProxy<IrisGridModel>({
         floatingTopRowCount: 0,
         floatingBottomRowCount: 1,
@@ -667,6 +669,9 @@ describe('calculateColumnDataWidth', () => {
       theme: createMockProxy<IrisGridThemeType>({
         cellHorizontalPadding: 5,
         font: '12px font',
+        rowHeaderWidth: 0,
+        rowFooterWidth: 0,
+        scrollBarSize: 0,
       }),
     });
     return calculator.calculateColumnDataWidth(0, state, maxColumnWidth);
@@ -696,6 +701,11 @@ describe('calculateColumnDataWidth', () => {
       '123',
       460
     );
+  });
+
+  it('does not exceed the share of the grid width that data can take', () => {
+    // Data can take 80% of a 60px grid
+    expect(calculateWidth(['Sum', 'Σ'], 500, 60)).toBe(48);
   });
 
   it('does not exceed the maximum column width', () => {

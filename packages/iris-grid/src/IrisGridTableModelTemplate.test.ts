@@ -608,6 +608,14 @@ describe('compact totals', () => {
     expect(model.textForRowFooter(0)).toBe('');
   });
 
+  it('copies rows with headers without an empty footer field', async () => {
+    // Only the totals rows are copied, so the subscription isn't read
+    Object.assign(model, { subscription: {} });
+    const rows = await model.snapshot([new GridRange(0, 0, 2, 1)], true);
+    expect(rows.map(row => row.length)).toEqual([3, 3, 3]);
+    expect(rows[2]).toEqual([undefined, 21, 22]);
+  });
+
   it('copies only the value of a cell', () => {
     expect(model.textForCell(1, 1)).toBe('21');
   });

@@ -1868,7 +1868,8 @@ class IrisGridTableModelTemplate<
         assertNotNull(index);
         return formatValue(this.valueForCell(index, row), column);
       });
-      if (includeHeaders) {
+      // Compact rows have no footer, as they can mix operations
+      if (includeHeaders && this.compactTotalsRows == null) {
         rowData.push(this.textForRowFooter(row));
       }
       result.push(rowData);
@@ -1892,7 +1893,8 @@ class IrisGridTableModelTemplate<
         assertNotNull(index);
         return formatValue(this.valueForCell(index, row), column);
       });
-      if (includeHeaders) {
+      // Compact rows have no footer, as they can mix operations
+      if (includeHeaders && this.compactTotalsRows == null) {
         rowData.push(this.textForRowFooter(row));
       }
       result.push(rowData);
