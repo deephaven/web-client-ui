@@ -164,3 +164,60 @@ it('hides the select view when all aggregations are selected', () => {
 
   expect(screen.queryAllByRole('option').length).toBe(0);
 });
+
+describe('compact totals controls', () => {
+  const aggregations = [
+    makeAggregation({ operation: AggregationOperation.SUM }),
+  ];
+
+  it('starts with compact rows off and the labels hidden', () => {
+    mountAggregations({ settings: { aggregations, showOnTop: false } });
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Compact rows' })
+    ).not.toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'Names' })).toBeNull();
+  });
+
+  it('turns on compact rows and keeps the other settings', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    mountAggregations({
+      settings: { aggregations, showOnTop: true },
+      onChange,
+    });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Compact rows' }));
+
+    expect(onChange).toHaveBeenCalledWith(
+      { aggregations, showOnTop: true, compactLayout: true },
+      [],
+      []
+    );
+  });
+
+  it.each([
+    ['Symbols', 'symbol'],
+    ['Hidden', 'none'],
+  ])('selects the %s label style', async (name, labelStyle) => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    const settings = { aggregations, showOnTop: false, compactLayout: true };
+    mountAggregations({ settings, onChange });
+    expect(screen.getByRole('radio', { name: 'Names' })).toBeChecked();
+
+    await user.click(screen.getByRole('radio', { name }));
+
+    expect(onChange).toHaveBeenCalledWith({ ...settings, labelStyle }, [], []);
+  });
+
+  it('hides the compact rows controls for rollups', () => {
+    mountAggregations({
+      settings: { aggregations, showOnTop: false, compactLayout: true },
+      isRollup: true,
+    });
+
+    expect(screen.queryByRole('checkbox', { name: 'Compact rows' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Names' })).toBeNull();
+  });
+});
