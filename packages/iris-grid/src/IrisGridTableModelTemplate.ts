@@ -586,7 +586,7 @@ class IrisGridTableModelTemplate<
             data.set(columnIndex, cellData);
           }
         });
-        return { data } as unknown as R;
+        return { data } as R;
       })
   );
 

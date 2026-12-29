@@ -25,6 +25,7 @@ import { isPartitionedGridModel } from './PartitionedGridModel';
 import {
   type AdvancedFilterOptions,
   type ReadonlyQuickFilterMap,
+  type UITotalsTableConfig,
 } from './CommonTypes';
 
 jest.mock('@deephaven/grid', () => ({
@@ -178,12 +179,7 @@ describe('rollback', () => {
     component.rollback();
     expect(setStateSpy).toHaveBeenCalledWith({
       advancedFilters: new Map(),
-      aggregationSettings: {
-        aggregations: [],
-        showOnTop: false,
-        compactLayout: false,
-        labelStyle: 'full',
-      },
+      aggregationSettings: { aggregations: [], showOnTop: false },
       conditionalFormats: [],
       conditionalFormatEditIndex: null,
       conditionalFormatPreview: undefined,
@@ -236,12 +232,12 @@ describe('handleUpdate', () => {
 });
 
 describe('totals configured on the model', () => {
-  const COMPACT_TOTALS = {
-    operationMap: { name_0: ['Count'] },
-    operationOrder: ['Count'],
+  const COMPACT_TOTALS: UITotalsTableConfig = {
+    operationMap: { name_0: [AggregationOperation.COUNT] },
+    operationOrder: [AggregationOperation.COUNT],
     showOnTop: false,
     compactLayout: true,
-  } as never;
+  };
 
   function makeTotalsModel(totalsConfig: unknown) {
     const model = irisGridTestUtils.makeModel(

@@ -96,7 +96,7 @@ describe('totals cells with labels', () => {
       theme: TestUtils.createMockProxy<IrisGridThemeType>({
         font: '12px font',
         cellHorizontalPadding: 5,
-        nullStringColor: 'label-color',
+        totalsLabelColor: 'label-color',
         textColor: 'text-color',
         hyperlinkColor: 'link-color',
         treeDepthIndent: 0,
@@ -111,12 +111,11 @@ describe('totals cells with labels', () => {
     options?: Parameters<typeof makeTotalsState>[2]
   ): CanvasRenderingContext2D {
     const context = makeContext();
-    new IrisGridTextCellRenderer().drawTotalsCellContent(
+    new IrisGridTextCellRenderer().drawCellContent(
       context,
       makeTotalsState(context, columnWidth, options),
       0,
-      0,
-      ['Sum', 'Σ']
+      0
     );
     return context;
   }

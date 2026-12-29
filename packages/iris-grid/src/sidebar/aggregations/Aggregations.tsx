@@ -364,7 +364,6 @@ function Aggregations({
                 </RadioGroup>
               </div>
               <Checkbox
-                className="compact-totals"
                 checked={compactLayout}
                 onChange={handleCompactLayoutChange}
               >

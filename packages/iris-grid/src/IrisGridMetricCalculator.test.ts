@@ -639,42 +639,31 @@ describe('IrisGridMetricCalculator', () => {
   });
 });
 
-describe('calculateColumnDataWidth', () => {
+describe('calculateCellDataWidth', () => {
   let calculateTextWidth: jest.SpyInstance;
 
   function calculateWidth(
     labels: readonly string[] | null,
-    maxColumnWidth = 500,
-    gridWidth = 1000
+    maxColumnWidth = 500
   ): number {
     const calculator = new IrisGridMetricCalculator();
     jest
-      .spyOn(GridMetricCalculator.prototype, 'calculateColumnDataWidth')
+      .spyOn(GridMetricCalculator.prototype, 'calculateCellDataWidth')
       .mockReturnValue(20);
-    jest.spyOn(calculator, 'getModelRow').mockImplementation(row => row);
     calculateTextWidth = jest
       .spyOn(calculator, 'calculateTextWidth')
       .mockImplementation((context, font, text) => text.length * 10);
     const state = createMockProxy<IrisGridMetricState>({
-      width: gridWidth,
       model: createMockProxy<IrisGridModel>({
-        floatingTopRowCount: 0,
-        floatingBottomRowCount: 1,
-        rowCount: 10,
-        totalsLabelsForCell: jest.fn((column, row) =>
-          row === 9 ? labels : null
-        ),
+        totalsLabelsForCell: jest.fn(() => labels),
         textForCell: jest.fn(() => '123'),
       }),
       theme: createMockProxy<IrisGridThemeType>({
         cellHorizontalPadding: 5,
         font: '12px font',
-        rowHeaderWidth: 0,
-        rowFooterWidth: 0,
-        scrollBarSize: 0,
       }),
     });
-    return calculator.calculateColumnDataWidth(0, state, maxColumnWidth);
+    return calculator.calculateCellDataWidth(0, 0, state, maxColumnWidth);
   }
 
   afterEach(() => {
@@ -689,7 +678,7 @@ describe('calculateColumnDataWidth', () => {
     expect(calculateWidth(['Σ'])).toBe(55);
   });
 
-  it('uses the data width when totals cells have no label', () => {
+  it('uses the data width when the cell has no label', () => {
     expect(calculateWidth(null)).toBe(20);
   });
 
@@ -699,16 +688,7 @@ describe('calculateColumnDataWidth', () => {
       expect.anything(),
       '12px font',
       '123',
-      460
+      455
     );
-  });
-
-  it('does not exceed the share of the grid width that data can take', () => {
-    // Data can take 80% of a 60px grid
-    expect(calculateWidth(['Sum', 'Σ'], 500, 60)).toBe(48);
-  });
-
-  it('does not exceed the maximum column width', () => {
-    expect(calculateWidth(['Sum', 'Σ'], 50)).toBe(50);
   });
 });

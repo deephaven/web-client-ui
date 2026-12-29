@@ -104,17 +104,6 @@ export class IrisGridRenderer extends GridRenderer {
     }
 
     const renderType = model.renderTypeForCell(modelColumn, modelRow);
-    const totalsLabels = model.totalsLabelsForCell(modelColumn, modelRow);
-    if (totalsLabels != null && renderType === 'text') {
-      this.textCellRenderer.drawTotalsCellContent(
-        context,
-        state,
-        column,
-        row,
-        totalsLabels
-      );
-      return;
-    }
     const cellRenderer = this.getCellRenderer(renderType);
     cellRenderer.drawCellContent(context, state, column, row);
   }

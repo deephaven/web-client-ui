@@ -52,7 +52,15 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
     column: VisibleIndex,
     row: VisibleIndex
   ): void {
-    if (state.metrics.modelColumns.get(column) === undefined) {
+    const { metrics, model } = state;
+    const modelColumn = metrics.modelColumns.get(column);
+    if (modelColumn === undefined) {
+      return;
+    }
+    const modelRow = getOrThrow(metrics.modelRows, row);
+    const totalsLabels = model.totalsLabelsForCell(modelColumn, modelRow);
+    if (totalsLabels != null) {
+      this.drawTotalsCellContent(context, state, column, row, totalsLabels);
       return;
     }
     super.drawCellContent(context, state, column, row);
@@ -222,7 +230,7 @@ class IrisGridTextCellRenderer extends TextCellRenderer {
     context.clip();
 
     context.textAlign = 'left';
-    context.fillStyle = theme.nullStringColor;
+    context.fillStyle = theme.totalsLabelColor;
     context.fillText(label, labelX, y);
 
     if (truncatedText !== '') {

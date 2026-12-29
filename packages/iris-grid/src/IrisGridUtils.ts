@@ -285,8 +285,6 @@ export const DEFAULT_AGGREGATION_SETTINGS: Readonly<AggregationSettings> =
   Object.freeze({
     aggregations: EMPTY_ARRAY,
     showOnTop: false,
-    compactLayout: false,
-    labelStyle: DEFAULT_TOTALS_LABEL_STYLE,
   });
 
 /**
@@ -302,10 +300,7 @@ export const DEFAULT_AGGREGATION_SETTINGS: Readonly<AggregationSettings> =
  */
 export const IRIS_GRID_STATE_DEFAULTS = Object.freeze({
   advancedFilters: [],
-  aggregationSettings: Object.freeze({
-    aggregations: EMPTY_ARRAY,
-    showOnTop: false,
-  }),
+  aggregationSettings: DEFAULT_AGGREGATION_SETTINGS,
   customColumnFormatMap: [],
   columnAlignmentMap: [],
   isFilterBarShown: false,
@@ -1828,11 +1823,7 @@ class IrisGridUtils {
         advancedFilters,
         formatter.timeZone
       ),
-      aggregationSettings: {
-        // Settings saved before compact totals don't have the newer fields
-        ...DEFAULT_AGGREGATION_SETTINGS,
-        ...aggregationSettings,
-      },
+      aggregationSettings,
       customColumnFormatMap: new Map(customColumnFormatMap),
       columnAlignmentMap: new Map(columnAlignmentMap),
       isFilterBarShown,

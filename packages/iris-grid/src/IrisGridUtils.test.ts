@@ -1626,20 +1626,22 @@ describe('dehydrated state omits default values', () => {
       expect(hydrateAndDehydrateIrisGridState(saved)).toEqual(saved);
     });
 
-    it('hydrates aggregation settings saved without totals layout options', () => {
-      const aggregations = [
-        { operation: AggregationOperation.SUM, selected: [], invert: true },
-      ];
-      expect(
-        irisGridUtils.hydrateIrisGridState(model, {
-          aggregationSettings: { aggregations, showOnTop: true },
-        }).aggregationSettings
-      ).toEqual({
-        aggregations,
+    it('omits compact totals settings turned back off', () => {
+      const aggregationSettings = {
+        aggregations: [
+          { operation: AggregationOperation.SUM, selected: [], invert: true },
+        ],
         showOnTop: true,
-        compactLayout: false,
-        labelStyle: 'full',
-      });
+      };
+      expect(
+        hydrateAndDehydrateIrisGridState({
+          aggregationSettings: {
+            ...aggregationSettings,
+            compactLayout: false,
+            labelStyle: 'full',
+          },
+        }).aggregationSettings
+      ).toEqual(aggregationSettings);
     });
 
     it('saves full-shape state without its default values', () => {

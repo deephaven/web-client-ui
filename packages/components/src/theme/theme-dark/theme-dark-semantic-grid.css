@@ -41,6 +41,7 @@
   --dh-color-grid-text-hyperlink: var(--dh-color-accent-1000);
   --dh-color-grid-text-pending: var(--dh-color-yellow-1300);
   --dh-color-grid-text-error: var(--dh-color-visual-negative);
+  --dh-color-grid-text-totals-label: var(--dh-color-gray-600);
 
   /* Data Types */
   --dh-color-grid-date: var(--dh-color-visual-notice);

@@ -423,63 +423,53 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
   }
 
   /**
-   * Calculate the width of a column's data, including the labels of totals
-   * cells, which go beside their values
-   * @param modelColumn ModelIndex of the column to get the data width for
+   * Calculate the width of a cell's data. A labelled totals cell has its label
+   * beside its value.
+   * @param modelColumn ModelIndex of the column of the cell
+   * @param modelRow ModelIndex of the row of the cell
    * @param state The grid metric state
    * @param maxColumnWidth The maximum width of the column
-   * @returns The calculated width of the column data
+   * @returns The calculated width of the cell data
    */
-  calculateColumnDataWidth(
+  calculateCellDataWidth(
     modelColumn: ModelIndex,
+    modelRow: ModelIndex,
     state: IrisGridMetricState,
     maxColumnWidth: number
   ): number {
-    let columnWidth = super.calculateColumnDataWidth(
-      modelColumn,
-      state,
-      maxColumnWidth
-    );
-    const { context, model, theme, width } = state;
-    const { floatingTopRowCount, floatingBottomRowCount, rowCount } = model;
-    const {
-      cellHorizontalPadding,
-      font,
-      rowHeaderWidth,
-      rowFooterWidth,
-      scrollBarSize,
-    } = theme;
-    // Totals cells are capped like the other data, relative to the grid width
-    const maxDataWidth = Math.min(
-      maxColumnWidth,
-      (width - rowHeaderWidth - scrollBarSize - rowFooterWidth) *
-        GridMetricCalculator.MAX_COLUMN_WIDTH
-    );
-    for (let i = 0; i < floatingTopRowCount + floatingBottomRowCount; i += 1) {
-      const row =
-        i < floatingTopRowCount ? i : rowCount - 1 - (i - floatingTopRowCount);
-      const modelRow = this.getModelRow(row, state);
-      const labels = model.totalsLabelsForCell(modelColumn, modelRow);
-      if (labels != null && labels.length > 0) {
-        const text = model.textForCell(modelColumn, modelRow);
-        const labelWidth =
-          this.calculateTextWidth(context, font, labels[0], maxDataWidth) +
-          cellHorizontalPadding * 2;
-        const cellWidth =
-          text !== ''
-            ? labelWidth +
-              cellHorizontalPadding +
-              this.calculateTextWidth(
-                context,
-                font,
-                text,
-                Math.max(0, maxDataWidth - labelWidth)
-              )
-            : labelWidth;
-        columnWidth = Math.max(columnWidth, Math.min(cellWidth, maxDataWidth));
-      }
+    const { context, model, theme } = state;
+    const labels = model.totalsLabelsForCell(modelColumn, modelRow);
+    if (labels == null || labels.length === 0) {
+      return super.calculateCellDataWidth(
+        modelColumn,
+        modelRow,
+        state,
+        maxColumnWidth
+      );
     }
-    return columnWidth;
+    const { cellHorizontalPadding, font } = theme;
+    const labelWidth =
+      this.calculateTextWidth(
+        context,
+        font,
+        labels[0],
+        maxColumnWidth - cellHorizontalPadding * 2
+      ) +
+      cellHorizontalPadding * 2;
+    const text = model.textForCell(modelColumn, modelRow);
+    if (text === '') {
+      return labelWidth;
+    }
+    return (
+      labelWidth +
+      cellHorizontalPadding +
+      this.calculateTextWidth(
+        context,
+        font,
+        text,
+        Math.max(0, maxColumnWidth - labelWidth - cellHorizontalPadding)
+      )
+    );
   }
 
   // Original width of column header group content, including title, padding, icons, etc.
