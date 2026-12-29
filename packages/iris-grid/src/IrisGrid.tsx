@@ -1116,6 +1116,9 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
 
   lastFocusedFilterBarColumn?: number;
 
+  /** The model's totals config when column widths were last measured */
+  private lastTotalsConfig: UITotalsTableConfig | null = null;
+
   lastLoadedConfig: Pick<
     IrisGridState,
     | 'advancedFilters'
@@ -1799,7 +1802,10 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       contextTheme,
       theme,
       (isEditableGridModel(model) && model.isEditable) ?? false,
-      model.floatingTopRowCount + model.floatingBottomRowCount,
+      // Compact totals rows can mix aggregations, so they have no row footer
+      model.totalsConfig?.compactLayout === true
+        ? 0
+        : model.floatingTopRowCount + model.floatingBottomRowCount,
       density ?? contextDensity
     );
   }
@@ -3704,8 +3710,30 @@ class IrisGrid extends Component<IrisGridProps, IrisGridState> {
       this.lastLoadedConfig = null;
     }
 
+    this.resetWidthsForTotalsChange();
     this.grid?.forceUpdate();
     this.stopLoading();
+  }
+
+  /**
+   * Calculated column widths only grow, so compact totals cells are measured
+   * again when what they show changes. Totals can be configured outside this
+   * component (e.g. by a table options plugin), so this follows the model.
+   */
+  resetWidthsForTotalsChange(): void {
+    const { model } = this.props;
+    const { totalsConfig } = model;
+    if (totalsConfig === this.lastTotalsConfig) {
+      return;
+    }
+    if (
+      this.lastTotalsConfig?.compactLayout === true ||
+      totalsConfig?.compactLayout === true
+    ) {
+      const { metricCalculator } = this.state;
+      metricCalculator.resetCalculatedColumnWidths();
+    }
+    this.lastTotalsConfig = totalsConfig ?? null;
   }
 
   handleTableChanged(): void {

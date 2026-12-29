@@ -54,6 +54,7 @@
   pending-text-color: var(--dh-color-grid-text-pending);
   error-text-color: var(--dh-color-grid-text-error);
   null-string-color: var(--dh-color-grid-string-null);
+  totals-label-color: var(--dh-color-grid-text-totals-label);
 
   filter-bar-active-bg: var(--dh-color-grid-filter-bar-active-bg);
   filter-bar-active-color: var(--dh-color-grid-filter-bar-active);

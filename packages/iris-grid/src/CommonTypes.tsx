@@ -8,6 +8,7 @@ import { type Shortcut } from '@deephaven/components';
 import { type IconDefinition } from '@deephaven/icons';
 import { type ComponentType } from 'react';
 import type AggregationOperation from './sidebar/aggregations/AggregationOperation';
+import type { TotalsLabelStyle } from './TotalsLayout';
 import { type UIRollupConfig, type OptionItemKey } from './sidebar';
 import type IrisGridModel from './IrisGridModel';
 import { type IrisGridThemeType } from './IrisGridTheme';
@@ -140,6 +141,12 @@ export type OptionItem = {
 export interface UITotalsTableConfig extends dh.TotalsTableConfig {
   operationOrder: AggregationOperation[];
   showOnTop: boolean;
+
+  /** Show different aggregations in the same row where they're on different columns */
+  compactLayout?: boolean;
+
+  /** How aggregations are labelled in compact rows */
+  labelStyle?: TotalsLabelStyle;
 }
 
 export type InputFilter = {

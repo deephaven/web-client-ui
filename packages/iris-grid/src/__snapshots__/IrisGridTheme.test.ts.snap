@@ -126,6 +126,7 @@ exports[`createDefaultIrisGridTheme should derive the default Iris grid theme 1`
   "shadowColor": "#000000",
   "sortHeaderBarHeight": 2,
   "textColor": "IrisGridTheme['text-color']",
+  "totalsLabelColor": "IrisGridTheme['totals-label-color']",
   "treeDepthIndent": 10,
   "treeHorizontalPadding": 5,
   "treeLineColor": "IrisGridTheme['tree-line-color']",

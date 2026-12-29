@@ -555,6 +555,10 @@ class IrisGridProxyModel extends IrisGridModel implements PartitionedGridModel {
     this.setNextModel(modelPromise);
   }
 
+  get totalsConfig(): UITotalsTableConfig | null {
+    return this.model.totalsConfig;
+  }
+
   set totalsConfig(totalsConfig: UITotalsTableConfig | null) {
     if (this.modelPromise != null) {
       // Model switch in progress. Don't forward, as the config may reference stale columns.

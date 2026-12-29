@@ -26,6 +26,7 @@ export type IrisGridThemeType = GridThemeType & {
   minScrimTransitionTime: number;
   maxScrimTransitionTime: number;
   nullStringColor: GridColor;
+  totalsLabelColor: GridColor;
   pendingTextColor: GridColor;
   dateColor: GridColor;
   positiveNumberColor: GridColor;
@@ -124,6 +125,7 @@ export function createDefaultIrisGridTheme(): IrisGridThemeType {
     pendingTextColor: IrisGridTheme['pending-text-color'],
     errorTextColor: IrisGridTheme['error-text-color'],
     nullStringColor: IrisGridTheme['null-string-color'],
+    totalsLabelColor: IrisGridTheme['totals-label-color'],
     filterBarActiveBackgroundColor: IrisGridTheme['filter-bar-active-bg'],
     filterBarExpandedBackgroundColor: IrisGridTheme['filter-bar-expanded-bg'],
     filterBarExpandedActiveBackgroundColor:

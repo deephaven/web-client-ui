@@ -422,6 +422,56 @@ export class IrisGridMetricCalculator extends GridMetricCalculator {
     return baseHeaderWidth + headerPadding;
   }
 
+  /**
+   * Calculate the width of a cell's data. A labelled totals cell has its label
+   * beside its value.
+   * @param modelColumn ModelIndex of the column of the cell
+   * @param modelRow ModelIndex of the row of the cell
+   * @param state The grid metric state
+   * @param maxColumnWidth The maximum width of the column
+   * @returns The calculated width of the cell data
+   */
+  calculateCellDataWidth(
+    modelColumn: ModelIndex,
+    modelRow: ModelIndex,
+    state: IrisGridMetricState,
+    maxColumnWidth: number
+  ): number {
+    const { context, model, theme } = state;
+    const labels = model.totalsLabelsForCell(modelColumn, modelRow);
+    if (labels == null || labels.length === 0) {
+      return super.calculateCellDataWidth(
+        modelColumn,
+        modelRow,
+        state,
+        maxColumnWidth
+      );
+    }
+    const { cellHorizontalPadding, font } = theme;
+    const labelWidth =
+      this.calculateTextWidth(
+        context,
+        font,
+        labels[0],
+        maxColumnWidth - cellHorizontalPadding * 2
+      ) +
+      cellHorizontalPadding * 2;
+    const text = model.textForCell(modelColumn, modelRow);
+    if (text === '') {
+      return labelWidth;
+    }
+    return (
+      labelWidth +
+      cellHorizontalPadding +
+      this.calculateTextWidth(
+        context,
+        font,
+        text,
+        Math.max(0, maxColumnWidth - labelWidth - cellHorizontalPadding)
+      )
+    );
+  }
+
   // Original width of column header group content, including title, padding, icons, etc.
   // Does not include any rebalancing adjustments
   getColumnHeaderGroupWidth(

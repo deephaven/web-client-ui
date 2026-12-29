@@ -14,7 +14,9 @@ import {
   isExpandableColumnGridModel,
   RangedSelection,
 } from '@deephaven/grid';
+import type { dh as DhType } from '@deephaven/jsapi-types';
 import IrisGrid from './IrisGrid';
+import AggregationOperation from './sidebar/aggregations/AggregationOperation';
 import { IrisGridMetricCalculator } from './IrisGridMetricCalculator';
 import IrisGridTestUtils from './IrisGridTestUtils';
 import IrisGridUtils from './IrisGridUtils';
@@ -23,6 +25,7 @@ import { isPartitionedGridModel } from './PartitionedGridModel';
 import {
   type AdvancedFilterOptions,
   type ReadonlyQuickFilterMap,
+  type UITotalsTableConfig,
 } from './CommonTypes';
 
 jest.mock('@deephaven/grid', () => ({
@@ -225,6 +228,115 @@ describe('handleUpdate', () => {
     component.lastLoadedConfig = {} as never;
     component.handleUpdate();
     expect(component.lastLoadedConfig).toBeNull();
+  });
+});
+
+describe('totals configured on the model', () => {
+  const COMPACT_TOTALS: UITotalsTableConfig = {
+    operationMap: { name_0: [AggregationOperation.COUNT] },
+    operationOrder: [AggregationOperation.COUNT],
+    showOnTop: false,
+    compactLayout: true,
+  };
+
+  function makeTotalsModel(totalsConfig: unknown) {
+    const model = irisGridTestUtils.makeModel(
+      irisGridTestUtils.makeTable({
+        columns: irisGridTestUtils.makeColumns(3, 'name_'),
+      })
+    );
+    jest
+      .spyOn(model, 'totalsConfig', 'get')
+      .mockReturnValue(totalsConfig as never);
+    jest.spyOn(model, 'floatingBottomRowCount', 'get').mockReturnValue(1);
+    return model;
+  }
+
+  it('hides the row footer for compact totals', () => {
+    expect(makeComponent(makeTotalsModel(COMPACT_TOTALS)).getTheme()).toEqual(
+      expect.objectContaining({ rowFooterWidth: 0 })
+    );
+    expect(
+      makeComponent(makeTotalsModel({ compactLayout: false })).getTheme()
+        .rowFooterWidth
+    ).toBeGreaterThan(0);
+  });
+
+  it('measures columns again when compact totals change', () => {
+    const model = makeTotalsModel(null);
+    const component = makeComponent(model);
+    jest.spyOn(component, 'stopLoading').mockImplementation(() => undefined);
+    const reset = jest.spyOn(
+      component.state.metricCalculator,
+      'resetCalculatedColumnWidths'
+    );
+
+    jest.spyOn(model, 'totalsConfig', 'get').mockReturnValue(COMPACT_TOTALS);
+    component.handleUpdate();
+    expect(reset).toHaveBeenCalledTimes(1);
+
+    component.handleUpdate();
+    expect(reset).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('changing compact totals', () => {
+  it('applies the change without updating IrisGrid while rendering', async () => {
+    const table = irisGridTestUtils.makeTable({
+      columns: irisGridTestUtils.makeColumns(3, 'name_'),
+    });
+    // The mock viewport subscription can't be closed when the grid unmounts
+    table.setViewport = jest.fn(
+      () =>
+        ({
+          setViewport: jest.fn(),
+          close: jest.fn(),
+        }) as unknown as DhType.TableViewportSubscription
+    );
+    const totalsTable = irisGridTestUtils.makeTable();
+    totalsTable.close = jest.fn();
+    table.getTotalsTable = jest.fn(() =>
+      Promise.resolve(totalsTable as unknown as DhType.TotalsTable)
+    );
+    const model = irisGridTestUtils.makeModel(table);
+    const component = makeComponent(model);
+    const aggregationSettings = {
+      aggregations: [
+        {
+          operation: AggregationOperation.COUNT,
+          selected: ['name_0'],
+          invert: false,
+        },
+      ],
+      showOnTop: false,
+    };
+    await act(async () => {
+      component.setState({ aggregationSettings });
+    });
+    await act(async () => {
+      await TestUtils.flushPromises();
+    });
+    expect(table.getTotalsTable).toHaveBeenCalledTimes(1);
+
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    await act(async () => {
+      component.setState({
+        aggregationSettings: { ...aggregationSettings, compactLayout: true },
+      });
+    });
+
+    expect(model.totalsConfig?.compactLayout).toBe(true);
+    expect(table.getTotalsTable).toHaveBeenCalledTimes(1);
+    expect(
+      consoleError.mock.calls.some(([message]) =>
+        String(message).includes(
+          'Cannot update during an existing state transition'
+        )
+      )
+    ).toBe(false);
+    consoleError.mockRestore();
   });
 });
 

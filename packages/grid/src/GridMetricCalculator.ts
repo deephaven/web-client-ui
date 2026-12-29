@@ -1911,7 +1911,6 @@ export class GridMetricCalculator {
       rowHeaderWidth,
       rowFooterWidth,
       scrollBarSize,
-      dataBarHorizontalPadding,
     } = theme;
     this.calculateLowerFontWidth(font, context);
     this.calculateUpperFontWidth(font, context);
@@ -1930,25 +1929,15 @@ export class GridMetricCalculator {
       rowCount,
       row => {
         const modelRow = this.getModelRow(row, state);
-        const text = model.textForCell(modelColumn, modelRow);
-        const cellRenderType = model.renderTypeForCell(modelColumn, modelRow);
-
-        let cellWidth = 0;
-        if (text) {
-          cellWidth =
-            this.calculateTextWidth(
-              context,
-              font,
-              text,
-              maxColumnWidth - cellPadding
-            ) + cellPadding;
-        }
-
-        if (cellRenderType === 'dataBar') {
-          cellWidth += dataBarHorizontalPadding;
-        }
-
-        columnWidth = Math.max(columnWidth, cellWidth);
+        columnWidth = Math.max(
+          columnWidth,
+          this.calculateCellDataWidth(
+            modelColumn,
+            modelRow,
+            state,
+            maxColumnWidth
+          )
+        );
       }
     );
 
@@ -1962,6 +1951,43 @@ export class GridMetricCalculator {
     );
 
     return columnWidth;
+  }
+
+  /**
+   * Calculate the width of a cell's data, including its padding
+   * @param modelColumn ModelIndex of the column of the cell
+   * @param modelRow ModelIndex of the row of the cell
+   * @param state The grid metric state
+   * @param maxColumnWidth The maximum width of the column
+   * @returns The calculated width of the cell data
+   */
+  calculateCellDataWidth(
+    modelColumn: ModelIndex,
+    modelRow: ModelIndex,
+    state: GridMetricState,
+    maxColumnWidth: number
+  ): number {
+    const { model, theme, context } = state;
+    const { font, cellHorizontalPadding, dataBarHorizontalPadding } = theme;
+    const cellPadding = cellHorizontalPadding * 2;
+    const text = model.textForCell(modelColumn, modelRow);
+
+    let cellWidth = 0;
+    if (text) {
+      cellWidth =
+        this.calculateTextWidth(
+          context,
+          font,
+          text,
+          maxColumnWidth - cellPadding
+        ) + cellPadding;
+    }
+
+    if (model.renderTypeForCell(modelColumn, modelRow) === 'dataBar') {
+      cellWidth += dataBarHorizontalPadding;
+    }
+
+    return cellWidth;
   }
 
   /**
