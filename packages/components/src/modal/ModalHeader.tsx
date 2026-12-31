@@ -14,6 +14,9 @@ interface ModalHeaderProps {
   'data-testid'?: string;
 }
 
+/**
+ * @deprecated Use a `Heading` inside Spectrum's `Dialog` instead.
+ */
 function ModalHeader({
   className,
   children,

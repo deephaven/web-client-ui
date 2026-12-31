@@ -26,6 +26,11 @@ interface ModalProps {
   'data-testid'?: string;
 }
 
+/**
+ * @deprecated Use Spectrum's `Dialog` inside a `DialogContainer` or a
+ * `DialogTrigger` with `type="modal"` instead. Spectrum dialogs handle focus
+ * containment, focus restoration, and overlay stacking.
+ */
 function Modal({
   className,
   children,
