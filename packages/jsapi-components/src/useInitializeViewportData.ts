@@ -85,11 +85,13 @@ export function useInitializeViewportData<T>(
   // If the table changes size, we need to re-initialize it.
   const targetSize = Math.max(0, useTableSize(table));
 
-  // Whenever the table reference or size changes, resize the list.
+  // Whenever the table reference or size changes, resize the list. Resize the
+  // current items rather than this render's, so an update that lands before
+  // this effect runs isn't overwritten.
   useEffect(() => {
-    viewportData.setItems(
+    viewportData.setItems(items =>
       resizeItemsArray({
-        items: viewportData.items,
+        items,
         targetSize,
         reuseExistingItems: reuseItemsOnTableResize,
       })

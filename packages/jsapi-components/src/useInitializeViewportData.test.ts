@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { dh } from '@deephaven/jsapi-types';
 import { generateEmptyKeyedItems } from '@deephaven/jsapi-utils';
@@ -142,3 +143,31 @@ describe.each([undefined, true, false])(
     );
   }
 );
+
+it('should keep an update made after render but before the resize effect runs', () => {
+  const tableSize5 = TestUtils.createMockProxy<dh.Table>({ size: 5 });
+  const updated = { key: `${ITEM_KEY_PREFIX}_0`, item: 'mock.item.0' };
+
+  // A layout effect runs after commit but before passive effects, standing in
+  // for a table update that arrives before the resize effect runs.
+  const { result, rerender } = renderHook(
+    ({ table }) => {
+      const viewportData = useInitializeViewportData(table, true);
+      useLayoutEffect(() => {
+        if (table === tableSize5) {
+          viewportData.update(updated.key, updated);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [table]);
+      return viewportData;
+    },
+    { initialProps: { table: tableSize4 } }
+  );
+
+  rerender({ table: tableSize5 });
+
+  expect(result.current.items).toEqual([
+    updated,
+    ...expectedInitialItems(tableSize5.size).slice(1),
+  ]);
+});
