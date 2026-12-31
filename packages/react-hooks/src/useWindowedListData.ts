@@ -184,23 +184,21 @@ export function useWindowedListData<T>({
   /** Put a given item in the slot corresponding to a given key */
   const update = useCallback(
     (key: Key, item: T) => {
-      const i = items.findIndex(matchKey(key));
-      if (i === -1) {
-        return;
-      }
+      setItemsNoPrune(prevItems => {
+        const i = prevItems.findIndex(matchKey(key));
+        if (i === -1) {
+          return prevItems;
+        }
 
-      setItemsNoPrune(prevItems => [
-        ...prevItems.slice(0, i),
-        item,
-        ...prevItems.slice(i + 1),
-      ]);
+        return [...prevItems.slice(0, i), item, ...prevItems.slice(i + 1)];
+      });
     },
-    [items, matchKey, setItemsNoPrune]
+    [matchKey, setItemsNoPrune]
   );
 
   /**
    * Bulk update items from a map of keys to items. It is optimized to only
-   * re-create the list 1x.
+   * re-create the list 1x. Keys that aren't in the list are ignored.
    */
   const bulkUpdate = useCallback(
     (itemMap: Map<Key, T>): void => {
@@ -208,39 +206,24 @@ export function useWindowedListData<T>({
         return;
       }
 
-      const indices: number[] = [];
-      const indexMap = new Map<number, Key>();
+      setItemsNoPrune(prevItems => {
+        let hasChanges = false;
 
-      // Build a sorted array of indices for keys we want to update + a map
-      // of those indices to their respective keys.
-      // eslint-disable-next-line no-restricted-syntax
-      for (const key of itemMap.keys()) {
-        const i = items.findIndex(matchKey(key));
-        indices.push(i);
-        indexMap.set(i, key);
-      }
-      indices.sort((a, b) => a - b);
+        const nextItems = prevItems.map(item => {
+          const key = getKey(item);
+          if (!itemMap.has(key)) {
+            return item;
+          }
 
-      const newItems: T[] = [];
+          hasChanges = true;
+          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+          return itemMap.get(key)!;
+        });
 
-      // Build a new items array replacing any items corresponding to our
-      // indices array.
-      items.forEach((item, i) => {
-        if (indices[0] === i) {
-          /* eslint-disable @typescript-eslint/no-non-null-assertion */
-          const key = indexMap.get(indices.shift()!)!;
-          const newItem = itemMap.get(key)!;
-          /* eslint-enable @typescript-eslint/no-non-null-assertion */
-
-          newItems.push(newItem);
-        } else {
-          newItems.push(item);
-        }
+        return hasChanges ? nextItems : prevItems;
       });
-
-      setItemsNoPrune(newItems);
     },
-    [items, matchKey, setItemsNoPrune]
+    [getKey, setItemsNoPrune]
   );
 
   const listData = useMemo(

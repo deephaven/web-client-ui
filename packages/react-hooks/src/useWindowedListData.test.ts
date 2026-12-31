@@ -333,6 +333,21 @@ describe('update', () => {
       ...itemsFromSequence(end),
     ]);
   });
+
+  it('should update items set earlier in the same batch', () => {
+    const { result } = initializeHookWithItems({
+      items: itemsFromSequence('abc'),
+    });
+
+    const updated = { key: 'y', name: 'updated' };
+
+    act(() => {
+      result.current.setItems(itemsFromSequence('xyz'));
+      result.current.update('y', updated);
+    });
+
+    expect(result.current.items).toEqual([{ key: 'x' }, updated, { key: 'z' }]);
+  });
 });
 
 describe('bulkUpdate', () => {
@@ -372,6 +387,68 @@ describe('bulkUpdate', () => {
       expect(result.current.items).toEqual(expectedItems);
     }
   );
+
+  it('should update present keys when some keys are not in the list', () => {
+    const { result } = initializeHookWithItems({
+      items: itemsFromSequence('abc'),
+    });
+
+    const updated = { key: 'b', name: 'updated' };
+
+    act(() => {
+      result.current.bulkUpdate(
+        new Map([
+          ['z', { key: 'z' }],
+          ['b', updated],
+        ])
+      );
+    });
+
+    expect(result.current.items).toEqual([{ key: 'a' }, updated, { key: 'c' }]);
+  });
+
+  it('should return the same items reference when no keys are in the list', () => {
+    const { result } = initializeHookWithItems({ items });
+
+    const resultItems = result.current.items;
+
+    act(() => {
+      result.current.bulkUpdate(new Map([['z', { key: 'z' }]]));
+    });
+
+    expect(result.current.items).toBe(resultItems);
+  });
+
+  it('should update items set earlier in the same batch', () => {
+    const { result } = initializeHookWithItems({
+      items: itemsFromSequence('abc'),
+    });
+
+    const updated = { key: 'y', name: 'updated' };
+
+    act(() => {
+      result.current.setItems(itemsFromSequence('xyz'));
+      result.current.bulkUpdate(new Map([['y', updated]]));
+    });
+
+    expect(result.current.items).toEqual([{ key: 'x' }, updated, { key: 'z' }]);
+  });
+
+  it('should keep updates from earlier calls in the same batch', () => {
+    const { result } = initializeHookWithItems({
+      items: itemsFromSequence('abc'),
+    });
+
+    const updatedA = { key: 'a', name: 'updated' };
+    const updatedC = { key: 'c', name: 'updated' };
+
+    act(() => {
+      result.current.bulkUpdate(new Map([['a', updatedA]]));
+      result.current.bulkUpdate(new Map([['c', updatedC]]));
+    });
+
+    expect(result.current.items).toEqual([updatedA, { key: 'b' }, updatedC]);
+  });
 });
 
 describe('defaultGetKey', () => {
