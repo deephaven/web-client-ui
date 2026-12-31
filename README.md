@@ -51,6 +51,10 @@ If your DHC address is different from the default `http://localhost:10000`, edit
 VITE_PROXY_URL=http://<dhc-host>:<port>
 ```
 
+## Agent Sandbox
+
+[.devcontainer](.devcontainer/README.md) defines a dev container for running Copilot agent sessions from the VS Code Agents window with full permissions. It includes its own deephaven-core server and keeps the agent away from the rest of your machine.
+
 ## Local Plugin Development
 
 The plugins repo supports [serving plugins locally](https://github.com/deephaven/deephaven-plugins/blob/main/README.md#serve-plugins). DHC can be configured to proxy `js-plugins`requests to the local dev server by setting `VITE_JS_PLUGINS_DEV_PORT` in `packages/code-studio/.env.development.local`.
