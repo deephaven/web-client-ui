@@ -15,7 +15,7 @@ This dev container runs Copilot sessions from the VS Code Agents window in a con
 
 The first start builds the image, pulls `ghcr.io/deephaven/server:edge` and runs `npm ci` and `npm run build:necessary`, which takes a few minutes. Later containers reuse the image and a shared npm cache. If startup fails, check the folder's **Dev Container** output channel.
 
-Don't use the repository's main checkout: the agent could change its HEAD and index, and you'd be running its leftovers on the host. `initialize.sh` prints a warning if you do.
+Use a worktree, not the repository's main checkout. The main checkout's HEAD and index are in the shared `.git` folder, which is read-only in the container, so `initialize.sh` refuses to start there.
 
 ## What's in the container
 
@@ -30,20 +30,23 @@ The agent runs commands as you would, but only sees the worktree, the repository
 
 Files that the host later executes are read-only in the container (see [initialize.sh](initialize.sh)):
 
-| Path                                                          | Why                                                                                              |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `.devcontainer/`                                              | `initializeCommand` and the mounts run on the host at the next container start.                  |
-| `.vscode/`                                                    | VS Code on the host reads the settings and tasks.                                                |
-| The worktree's `.git` file                                    | It points git at a git dir; a different one could configure host git.                            |
-| `config`, `config.worktree` and `hooks/` in the shared `.git` | Host git runs hooks and settings such as `core.fsmonitor` for every checkout of the repository.  |
-| Other worktrees' metadata in `.git/worktrees/`                | Their paths don't exist in the container, so `git worktree prune` or `git gc` would delete them. |
+| Path                                                          | Why                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.devcontainer/`                                              | `initializeCommand` and the mounts run on the host at the next container start.                                                                                                                                                                 |
+| `.vscode/`                                                    | VS Code on the host reads the settings and tasks.                                                                                                                                                                                               |
+| The worktree's `.git` file                                    | It points git at a git dir; a different one could configure host git.                                                                                                                                                                           |
+| The shared `.git` folder, except `objects/`, `refs/`, `logs/` | Host git reads config, hooks, a `commondir` redirect, submodule metadata and the main checkout's state from there for every checkout. Other worktrees' paths don't exist in the container, so `git worktree prune` would delete their metadata. |
+| This worktree's `commondir`, `gitdir` and `config.worktree`   | They point git at other folders or configure it.                                                                                                                                                                                                |
 
-Because the git config is read-only, git commands that write it, such as `git branch --set-upstream-to` or `git push -u`, print `could not write config file ... Device or resource busy`. The rest of the command still works.
+Git commands that write the top of the shared `.git` folder fail:
+
+- Saving config, as in `git branch --set-upstream-to` or `git push -u`, prints `could not write config file ... Device or resource busy`. The rest of the command still works.
+- Deleting a ref, as in `git branch -d` or `git fetch --prune`, fails because git can't lock `packed-refs`. Delete branches from the host.
 
 ## What it doesn't protect
 
 - **The worktree's files, including ignored ones** such as `node_modules`, `dist` and `.nx`. Review the agent's changes in the Agents window before you open the worktree in a VS Code window or run `npm` in it on the host. A nested repository's git config or a modified dependency would run there. Merging the branch elsewhere only brings over committed, reviewable changes.
-- **Branches and objects in the shared repository.** The agent can create, move and delete any branch, not just its own. Push work you can't lose.
+- **Branches and objects in the shared repository.** The agent can create and move any branch, not just its own. Push work you can't lose.
 - **The network.** Outbound access is unrestricted.
 - **Your GitHub access.** By default the Agents window forwards your Git credentials and SSH agent into the container, so the agent can push and act on GitHub as you. Turn off `chat.agentHost.devContainer.credentialForwarding.enabled` to give the container only your Git name and email, and push from the host instead.
 

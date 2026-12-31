@@ -19,8 +19,9 @@ RUN set -eux; \
   apt-get install --yes --no-install-recommends build-essential ffmpeg; \
   rm -rf /var/lib/apt/lists/*
 
-# A new named volume copies the ownership of its mount point from the image
-RUN install -d -o ubuntu -g ubuntu /npm-cache
+# Under the home folder so the Dev Containers CLI changes its owner when it updates `ubuntu`'s
+# UID to the host user's; a new volume copies the ownership of its mount point from the image.
+RUN install -d -o ubuntu -g ubuntu /home/ubuntu/.npm
 
 # The Agents window forwards the SSH agent but not known_hosts
 COPY ssh_known_hosts /etc/ssh/ssh_known_hosts

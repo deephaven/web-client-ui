@@ -14,11 +14,12 @@ services:
     environment:
       - VITE_PROXY_URL=http://dhc-server:10000
       - BROWSER=none
-      - npm_config_cache=/npm-cache
+      # Also used when the container runs as root on rootless Docker
+      - npm_config_cache=/home/ubuntu/.npm
     volumes:
       - type: volume
         source: npm-cache
-        target: /npm-cache
+        target: /home/ubuntu/.npm
     depends_on:
       - dhc-server
 
@@ -37,7 +38,6 @@ services:
       - START_OPTS=-Xmx4g -DAuthHandlers=io.deephaven.auth.AnonymousAuthenticationHandler -Ddeephaven.console.type=python -Ddeephaven.application.dir=./data/app.d
 
 volumes:
-  # Shared by every worktree's container. npm checks each cached tarball against
-  # package-lock.json, so one container can't poison another's install.
-  npm-cache:
-    name: web-client-ui-devcontainer-npm-cache
+  # Shared by every worktree's container; initialize.sh names it. npm checks each cached
+  # tarball against package-lock.json, so one container can't poison another's install.
+  npm-cache: {}

@@ -6,9 +6,9 @@
 # that the host later executes. The workspace is mounted read-write. These paths are read-only:
 #   - .devcontainer: initializeCommand and these mounts run on the host at the next start.
 #   - .vscode: workspace settings and tasks are read by VS Code on the host.
-#   - The worktree's .git file, and in the shared git dir: config, config.worktree, hooks and
-#     other worktrees' metadata. Host git reads config (e.g. core.fsmonitor) and runs hooks for
-#     every checkout of the repo.
+#   - The worktree's .git file, and the shared git dir except objects, refs and reflogs. Host
+#     git reads config (e.g. core.fsmonitor) and runs hooks from there for every checkout of
+#     the repo.
 # Objects and refs stay writable so the agent can commit, branch and fetch.
 set -euo pipefail
 
@@ -23,6 +23,11 @@ trap 'rm -f "$tmp"' EXIT
 git_dir=$(git rev-parse --path-format=absolute --git-dir)
 common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
 worktree_config=$(git config --type=bool extensions.worktreeConfig || echo false)
+if [[ $git_dir == "$common_dir" ]]; then
+  echo "initialize.sh: $workspace is the repository's main checkout." >&2
+  echo "  Agent sessions need a linked worktree: git worktree add -b <branch> <path>" >&2
+  exit 1
+fi
 
 node_version=$(tr -d '[:space:]v' < .nvmrc)
 playwright_version=$(sed -n 's/.*"@playwright\/test": *"\([0-9.]*\)".*/\1/p' package.json | head -n 1)
@@ -80,33 +85,33 @@ mount "$workspace" false
 mount "$workspace/.devcontainer" true
 [[ -d .vscode ]] && mount "$workspace/.vscode" true
 
-# The shared git dir is its own mount even when it's inside the workspace, so the agent can't
-# rename it out of the way and put a different .git in its place.
-mount "$common_dir" false
-mkdir -p "$common_dir/hooks"
-mount "$common_dir/hooks" true
-mount "$common_dir/config" true
-if [[ $worktree_config == true ]]; then
-  ensure_file "$common_dir/config.worktree"
-  mount "$common_dir/config.worktree" true
-fi
-[[ -d $common_dir/worktrees ]] && mount "$common_dir/worktrees" true
+# The shared git dir is read-only, so the agent can't add files there that host git would
+# follow, such as a `commondir` redirect, or config and hooks under `modules/`. Only objects,
+# refs and reflogs are writable. That rules out the main checkout, whose HEAD and index are
+# at the top of the shared git dir.
+mount "$workspace/.git" true
+mount "$common_dir" true
+for dir in objects refs logs; do
+  mkdir -p "$common_dir/$dir"
+  mount "$common_dir/$dir" false
+done
 
-if [[ $git_dir != "$common_dir" ]]; then
-  # Linked worktree: .git is a file pointing at $git_dir, which holds this worktree's HEAD and
-  # index. Those stay writable; the files that point git elsewhere or configure it don't.
-  mount "$workspace/.git" true
-  mount "$git_dir" false
-  mount "$git_dir/commondir" true
-  mount "$git_dir/gitdir" true
-  if [[ $worktree_config == true ]]; then
-    ensure_file "$git_dir/config.worktree"
-    mount "$git_dir/config.worktree" true
-  fi
-else
-  echo "initialize.sh: warning: $workspace is the repository's main checkout." >&2
-  echo "  The agent can change its HEAD and index. Use a dedicated worktree instead." >&2
+# This worktree's HEAD and index stay writable; the files that point git elsewhere or
+# configure it don't.
+mount "$git_dir" false
+mount "$git_dir/commondir" true
+mount "$git_dir/gitdir" true
+if [[ $worktree_config == true ]]; then
+  ensure_file "$git_dir/config.worktree"
+  mount "$git_dir/config.worktree" true
 fi
+
+# Named per host user, because the cache is owned by the container user that first fills it.
+cat >> "$tmp" << EOF
+volumes:
+  npm-cache:
+    name: web-client-ui-devcontainer-npm-cache-$(id -u)
+EOF
 
 mv "$tmp" "$out"
 trap - EXIT
