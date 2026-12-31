@@ -1,4 +1,4 @@
-# initialize.sh builds the `app` image and generates docker-compose.local.yml with its tag and
+# initialize.sh builds both images and generates docker-compose.local.yml with their tags and
 # the workspace and git mounts, on the host before every start. It builds with `docker build`
 # because compose's bake builder rejects the Dockerfile the Dev Containers CLI generates outside
 # the build context (docker/compose#14285).
@@ -23,17 +23,12 @@ services:
     depends_on:
       - dhc-server
 
-  # Same server as tests/docker-scripts/docker-compose.yml, but only reachable from `app`:
-  # no published ports, so it can't collide with a core you already run on the host.
+  # Same server as tests/docker-scripts/docker-compose.yml, with the e2e app.d baked into the
+  # image by initialize.sh. No published ports, so it's only reachable from `app` and can't
+  # collide with a core you already run on the host.
   dhc-server:
-    image: ghcr.io/deephaven/server:${DHC_VERSION:-edge}
     expose:
       - 10000
-    volumes:
-      - type: bind
-        source: ../tests/docker-scripts/data/app.d
-        target: /data/app.d
-        read_only: true
     environment:
       - START_OPTS=-Xmx4g -DAuthHandlers=io.deephaven.auth.AnonymousAuthenticationHandler -Ddeephaven.console.type=python -Ddeephaven.application.dir=./data/app.d
 

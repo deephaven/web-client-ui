@@ -10,6 +10,9 @@
 #     git reads config (e.g. core.fsmonitor) and runs hooks from there for every checkout of
 #     the repo.
 # Objects and refs stay writable so the agent can commit, branch and fetch.
+#
+# Everything else in the worktree is agent-controlled and may be a symlink to a host file, so
+# this script reads the repo files it needs from HEAD rather than the worktree.
 set -euo pipefail
 
 workspace=${1:?usage: initialize.sh <workspace folder>}
@@ -18,7 +21,8 @@ workspace=$(pwd)
 
 out=.devcontainer/docker-compose.local.yml
 tmp=$(mktemp "$out.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
+context=$(mktemp -d)
+trap 'rm -rf "$tmp" "$context"' EXIT
 
 git_dir=$(git rev-parse --path-format=absolute --git-dir)
 common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -29,9 +33,10 @@ if [[ $git_dir == "$common_dir" ]]; then
   exit 1
 fi
 
-node_version=$(tr -d '[:space:]v' < .nvmrc)
-playwright_version=$(sed -n 's/.*"@playwright\/test": *"\([0-9.]*\)".*/\1/p' package.json | head -n 1)
-if [[ -z $node_version || -z $playwright_version ]]; then
+version_pattern='^[0-9]+(\.[0-9]+)*$'
+node_version=$(git show HEAD:.nvmrc | tr -d '[:space:]v')
+playwright_version=$(git show HEAD:package.json | sed -n 's/.*"@playwright\/test": *"\([0-9.]*\)".*/\1/p' | head -n 1)
+if [[ ! $node_version =~ $version_pattern || ! $playwright_version =~ $version_pattern ]]; then
   echo "initialize.sh: could not read the Node or Playwright version" >&2
   exit 1
 fi
@@ -42,6 +47,17 @@ docker build \
   --build-arg "PLAYWRIGHT_VERSION=$playwright_version" \
   --tag "$image" \
   .devcontainer
+
+# git archive stores symlinks as links, so one in app.d resolves inside the core container.
+dhc_version=${DHC_VERSION:-edge}
+app_d_tree=$(git rev-parse --short=12 HEAD:tests/docker-scripts/data/app.d)
+dhc_image="web-client-ui-devcontainer-dhc-server:$dhc_version-$app_d_tree"
+git archive HEAD:tests/docker-scripts/data | tar -x -C "$context"
+docker build \
+  --build-arg "DHC_VERSION=$dhc_version" \
+  --file .devcontainer/dhc-server.Dockerfile \
+  --tag "$dhc_image" \
+  "$context"
 
 # Rootless Docker maps the host user to root in the container, and any other container user to
 # an unprivileged subordinate ID that can't write the workspace. Root there has no more access
@@ -108,6 +124,8 @@ fi
 
 # Named per host user, because the cache is owned by the container user that first fills it.
 cat >> "$tmp" << EOF
+  dhc-server:
+    image: $(quote "$dhc_image")
 volumes:
   npm-cache:
     name: web-client-ui-devcontainer-npm-cache-$(id -u)

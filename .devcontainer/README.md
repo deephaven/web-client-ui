@@ -13,14 +13,16 @@ This dev container runs Copilot sessions from the VS Code Agents window in a con
 2. In the Agents window, select **New Session**, expand the worktree folder's menu in the workspace picker and select **Use Dev Container**. The label gains a **- Dev Container** suffix.
 3. Choose **Allow all** in the permissions picker and send your prompt.
 
-The first start builds the image, pulls `ghcr.io/deephaven/server:edge` and runs `npm ci` and `npm run build:necessary`, which takes a few minutes. Later containers reuse the image and a shared npm cache. If startup fails, check the folder's **Dev Container** output channel.
+The first start builds the images, pulls `ghcr.io/deephaven/server:edge` and runs `npm ci` and `npm run build:necessary`, which takes a few minutes. Later containers reuse the images and a shared npm cache. If startup fails, check the folder's **Dev Container** output channel.
+
+`initialize.sh` takes the Node and Playwright versions and the core's `app.d` from the worktree's last commit, not its files, so commit changes to them before restarting the container.
 
 Use a worktree, not the repository's main checkout. The main checkout's HEAD and index are in the shared `.git` folder, which is read-only in the container, so `initialize.sh` refuses to start there.
 
 ## What's in the container
 
 - The Playwright image used by the e2e Dockerfile, with Node from `.nvmrc`. Both versions come from the repo, so updating `.nvmrc` or `@playwright/test` updates the image on the next start.
-- deephaven-core as the `dhc-server` service, with anonymous auth and the e2e `app.d` data. It's only reachable from the container, at `http://dhc-server:10000`, and `VITE_PROXY_URL` points there, so `npm run start:app` works with no configuration. Run `docker pull ghcr.io/deephaven/server:edge` on the host to pick up a newer core.
+- deephaven-core as the `dhc-server` service, with anonymous auth and the e2e `app.d` data copied into its image. It's only reachable from the container, at `http://dhc-server:10000`, and `VITE_PROXY_URL` points there, so `npm run start:app` works with no configuration. Run `docker pull ghcr.io/deephaven/server:edge` on the host to pick up a newer core.
 - No Docker. The agent can't reach the Docker socket, so `npm run e2e:docker` and `tests/docker-scripts` don't work; run Playwright directly instead (see [AGENTS.md](../AGENTS.md#in-a-dev-container-session)).
 - No forwarded ports. Use Playwright inside the container to look at the UI.
 
