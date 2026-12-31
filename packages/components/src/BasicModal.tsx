@@ -31,6 +31,7 @@ export interface BasicModalProps {
  * @param cancelButtonText optional text for the cancel button, defaults to 'Cancel'
  * @param confirmButtonText optional text for the confirm button, defaults to 'Okay'
  * @param discardButtonText optional text for the discard button, defaults to 'Discard'
+ * @deprecated Use Spectrum's `AlertDialog` inside a `DialogContainer` instead.
  */
 function BasicModal(props: BasicModalProps): JSX.Element {
   const {

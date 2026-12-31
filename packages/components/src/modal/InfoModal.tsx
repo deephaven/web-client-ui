@@ -25,6 +25,7 @@ type InfoModalProps = {
 /**
  * A modal that displays a message with an icon. Can be used for informational messages, warnings, or errors.
  * Does not have any buttons and cannot be dismissed.
+ * @deprecated Use Spectrum's `Dialog` inside a `DialogContainer` instead.
  */
 function InfoModal({
   className,

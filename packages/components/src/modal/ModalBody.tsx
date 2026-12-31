@@ -12,6 +12,9 @@ interface ModalBodyProps {
   'data-testid'?: string;
 }
 
+/**
+ * @deprecated Use `Content` inside Spectrum's `Dialog` instead.
+ */
 function ModalBody({
   className,
   style,

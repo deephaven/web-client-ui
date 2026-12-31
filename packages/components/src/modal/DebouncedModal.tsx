@@ -21,6 +21,8 @@ export type DebouncedModalProps = {
 /**
  * Display a modal after a debounce time. Blocks the screen from interaction immediately,
  * but then waits the set debounce time before rendering the modal.
+ * @deprecated Wraps the deprecated `Modal` components. Use Spectrum's `Dialog`
+ * inside a `DialogContainer` instead.
  */
 function DebouncedModal({
   blockInteraction = true,

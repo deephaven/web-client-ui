@@ -7,6 +7,9 @@ interface ModalFooterProps {
   'data-testid'?: string;
 }
 
+/**
+ * @deprecated Use a `ButtonGroup` inside Spectrum's `Dialog` instead.
+ */
 function ModalFooter({
   className,
   children,
