@@ -17,7 +17,7 @@ The first start builds the images, pulls `ghcr.io/deephaven/server:edge` and run
 
 `initialize.sh` takes the Node and Playwright versions and the core's `app.d` from the worktree's last commit, not its files, so commit changes to them before restarting the container.
 
-Use a worktree, not the repository's main checkout. The main checkout's HEAD and index are in the shared `.git` folder, which is read-only in the container, so `initialize.sh` refuses to start there.
+Use a worktree, not the repository's main checkout; `initialize.sh` refuses to start there.
 
 ## What's in the container
 
@@ -26,31 +26,31 @@ Use a worktree, not the repository's main checkout. The main checkout's HEAD and
 - No Docker. The agent can't reach the Docker socket, so `npm run e2e:docker` and `tests/docker-scripts` don't work; run Playwright directly instead (see [AGENTS.md](../AGENTS.md#in-a-dev-container-session)).
 - No forwarded ports. Use Playwright inside the container to look at the UI.
 
+## Git in the container
+
+The container has its own copy of the repository's git metadata, in a Docker volume named `web-client-ui-devcontainer-git-<hash>`, mounted at the same path as the host's `.git` folder. It's copied from the host the first time a container starts for the worktree, and it reads the host's objects read-only. After that, the host and the container don't see each other's commits, branches or index:
+
+- The agent's commits stay in the container, including across restarts, until it pushes them. To review them as commits, have the agent push the branch.
+- On the host, the worktree's files change as the agent works, but its branch doesn't move, so the agent's committed work shows up as uncommitted changes. To bring the pushed commits into the worktree on the host, fetch the branch and run `git reset <commit>`, which moves the branch and leaves the files alone.
+- Deleting the volume loses any commits the agent hasn't pushed. The next start copies the host's git metadata again.
+
 ## What the sandbox protects
 
-The agent runs commands as you would, but only sees the worktree, the repository's `.git` folder and the network. It can't reach your home directory, SSH keys, other checkouts or the Docker socket.
+The agent runs commands as you would, but only sees the worktree, its own git metadata, the host's git objects (read-only) and the network. It can't reach your home directory, SSH keys, other checkouts, the host's git metadata or the Docker socket.
 
-Files that the host later executes are read-only in the container (see [initialize.sh](initialize.sh)):
+Host git follows symlinks when it writes reflogs, `FETCH_HEAD`, `COMMIT_EDITMSG` and refs, so git metadata the agent could write would let it make host git write to any of your files. That's why git metadata isn't shared. Files in the worktree that the host later executes are read-only in the container (see [initialize.sh](initialize.sh)):
 
-| Path                                                          | Why                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.devcontainer/`                                              | `initializeCommand` and the mounts run on the host at the next container start.                                                                                                                                                                 |
-| `.vscode/`                                                    | VS Code on the host reads the settings and tasks.                                                                                                                                                                                               |
-| The worktree's `.git` file                                    | It points git at a git dir; a different one could configure host git.                                                                                                                                                                           |
-| The shared `.git` folder, except `objects/`, `refs/`, `logs/` | Host git reads config, hooks, a `commondir` redirect, submodule metadata and the main checkout's state from there for every checkout. Other worktrees' paths don't exist in the container, so `git worktree prune` would delete their metadata. |
-| This worktree's `commondir`, `gitdir` and `config.worktree`   | They point git at other folders or configure it.                                                                                                                                                                                                |
-
-Git commands that write the top of the shared `.git` folder fail:
-
-- Saving config, as in `git branch --set-upstream-to` or `git push -u`, prints `could not write config file ... Device or resource busy`. The rest of the command still works.
-- Deleting a ref, as in `git branch -d` or `git fetch --prune`, fails because git can't lock `packed-refs`. Delete branches from the host.
+| Path                       | Why                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `.devcontainer/`           | `initializeCommand` and the mounts run on the host at the next container start. |
+| `.vscode/`                 | VS Code on the host reads the settings and tasks.                               |
+| The worktree's `.git` file | It points host git at the worktree's git metadata.                              |
 
 ## What it doesn't protect
 
-- **The worktree's files, including ignored ones** such as `node_modules`, `dist` and `.nx`. Review the agent's changes in the Agents window before you open the worktree in a VS Code window or run `npm` in it on the host. A nested repository's git config or a modified dependency would run there. Merging the branch elsewhere only brings over committed, reviewable changes.
-- **Branches and objects in the shared repository.** The agent can create and move any branch, not just its own. Push work you can't lose.
+- **The worktree's files, including ignored ones** such as `node_modules`, `dist` and `.nx`. Review the agent's changes in the Agents window before you open the worktree in a VS Code window or run `npm` in it on the host. A nested repository's git config or a modified dependency would run there. Merging the pushed branch elsewhere only brings over committed, reviewable changes.
 - **The network.** Outbound access is unrestricted.
-- **Your GitHub access.** By default the Agents window forwards your Git credentials and SSH agent into the container, so the agent can push and act on GitHub as you. Turn off `chat.agentHost.devContainer.credentialForwarding.enabled` to give the container only your Git name and email, and push from the host instead.
+- **Your GitHub access.** By default the Agents window forwards your Git credentials and SSH agent into the container, so the agent can push and act on GitHub as you. Turn off `chat.agentHost.devContainer.credentialForwarding.enabled` to give the container only your Git name and email; the agent then can't push, and its commits stay in the container.
 
 ## Rootless Docker
 

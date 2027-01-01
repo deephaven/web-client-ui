@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # initializeCommand for devcontainer.json. Runs on the host before every container start, builds
-# the `app` image and writes docker-compose.local.yml with its tag and mounts.
+# the images and writes docker-compose.local.yml with their tags and mounts.
 #
 # The agent in the container gets full permissions, so it must not be able to change anything
-# that the host later executes. The workspace is mounted read-write. These paths are read-only:
+# that the host later executes. The worktree is mounted read-write, except:
 #   - .devcontainer: initializeCommand and these mounts run on the host at the next start.
 #   - .vscode: workspace settings and tasks are read by VS Code on the host.
-#   - The worktree's .git file, and the shared git dir except objects, refs and reflogs. Host
-#     git reads config (e.g. core.fsmonitor) and runs hooks from there for every checkout of
-#     the repo.
-# Objects and refs stay writable so the agent can commit, branch and fetch.
+#   - .git: the file that points host git at this worktree's git dir.
+# The repository's git dir isn't shared. Host git follows symlinks when it writes reflogs,
+# FETCH_HEAD, COMMIT_EDITMSG and refs, so any writable git metadata would let the agent make
+# host git write to host files. The container gets a private copy in a volume instead, at the
+# same path, and reads the host's objects read-only as alternates.
 #
 # Everything else in the worktree is agent-controlled and may be a symlink to a host file, so
 # this script reads the repo files it needs from HEAD rather than the worktree.
@@ -26,7 +27,6 @@ trap 'rm -rf "$tmp" "$context"' EXIT
 
 git_dir=$(git rev-parse --path-format=absolute --git-dir)
 common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-worktree_config=$(git config --type=bool extensions.worktreeConfig || echo false)
 if [[ $git_dir == "$common_dir" ]]; then
   echo "initialize.sh: $workspace is the repository's main checkout." >&2
   echo "  Agent sessions need a linked worktree: git worktree add -b <branch> <path>" >&2
@@ -67,25 +67,44 @@ if docker info --format '{{join .SecurityOptions " "}}' | grep -q 'name=rootless
   user=root
 fi
 
+# The private git volume is seeded once and keeps the agent's commits across restarts. It's
+# owned by the container user, which is the host user's UID on rootful Docker.
+owner="$(id -u):$(id -g)"
+[[ $user == root ]] && owner=0:0
+git_volume="web-client-ui-devcontainer-git-$(printf '%s' "$workspace" | git hash-object --stdin | cut -c1-12)"
+seed='
+set -euo pipefail
+name=$1 owner=$2
+[[ -e /git/HEAD ]] && exit 0
+find /git -mindepth 1 -delete
+find /host -mindepth 1 -maxdepth 1 ! -name objects ! -name worktrees ! -name HEAD \
+  -exec cp -a {} /git/ \;
+mkdir -p /git/objects/info /git/worktrees
+echo /host-objects > /git/objects/info/alternates
+cp -a "/host/worktrees/$name" /git/worktrees/
+cp -a /host/HEAD /git/HEAD.seeding
+chown -R "$owner" /git
+mv /git/HEAD.seeding /git/HEAD
+'
+docker run --rm --network none --user 0 --security-opt no-new-privileges \
+  --mount "type=volume,source=$git_volume,target=/git" \
+  --mount "type=bind,source=$common_dir,target=/host,readonly" \
+  "$image" bash -c "$seed" seed "$(basename "$git_dir")" "$owner"
+
 quote() {
   printf "'%s'" "${1//\'/\'\'}"
 }
 
 mount() {
-  local path=$1 read_only=$2
+  local source=$1 target=$2 read_only=$3
   cat >> "$tmp" << EOF
       - type: bind
-        source: $(quote "$path")
-        target: $(quote "$path")
+        source: $(quote "$source")
+        target: $(quote "$target")
         read_only: $read_only
         bind:
           create_host_path: false
 EOF
-}
-
-# Read-only mounts need an existing source, and an absent path would let the agent create it.
-ensure_file() {
-  [[ -e $1 ]] || : > "$1"
 }
 
 cat > "$tmp" << EOF
@@ -95,41 +114,28 @@ services:
     image: $(quote "$image")
     user: $user
     volumes:
+      - type: volume
+        source: git
+        target: $(quote "$common_dir")
 EOF
 
-mount "$workspace" false
-mount "$workspace/.devcontainer" true
-[[ -d .vscode ]] && mount "$workspace/.vscode" true
+mount "$workspace" "$workspace" false
+mount "$workspace/.devcontainer" "$workspace/.devcontainer" true
+[[ -d .vscode ]] && mount "$workspace/.vscode" "$workspace/.vscode" true
+mount "$workspace/.git" "$workspace/.git" true
+mount "$common_dir/objects" /host-objects true
 
-# The shared git dir is read-only, so the agent can't add files there that host git would
-# follow, such as a `commondir` redirect, or config and hooks under `modules/`. Only objects,
-# refs and reflogs are writable. That rules out the main checkout, whose HEAD and index are
-# at the top of the shared git dir.
-mount "$workspace/.git" true
-mount "$common_dir" true
-for dir in objects refs logs; do
-  mkdir -p "$common_dir/$dir"
-  mount "$common_dir/$dir" false
-done
-
-# This worktree's HEAD and index stay writable; the files that point git elsewhere or
-# configure it don't.
-mount "$git_dir" false
-mount "$git_dir/commondir" true
-mount "$git_dir/gitdir" true
-if [[ $worktree_config == true ]]; then
-  ensure_file "$git_dir/config.worktree"
-  mount "$git_dir/config.worktree" true
-fi
-
-# Named per host user, because the cache is owned by the container user that first fills it.
+# The npm cache is named per host user, because it's owned by the container user that first
+# fills it.
 cat >> "$tmp" << EOF
   dhc-server:
     image: $(quote "$dhc_image")
 volumes:
+  git:
+    name: $(quote "$git_volume")
+    external: true
   npm-cache:
     name: web-client-ui-devcontainer-npm-cache-$(id -u)
 EOF
 
 mv "$tmp" "$out"
-trap - EXIT
