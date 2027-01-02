@@ -1,0 +1,38 @@
+# initialize.sh builds both images and generates docker-compose.local.yml with their tags and
+# the workspace and git mounts, on the host before every start. It builds with `docker build`
+# because compose's bake builder rejects the Dockerfile the Dev Containers CLI generates outside
+# the build context (docker/compose#14285).
+services:
+  app:
+    init: true
+    command: sleep infinity
+    # Chromium needs more shared memory than Docker's 64 MB default. `ipc: host` would also
+    # work, but it shares the host's IPC namespace.
+    shm_size: 2gb
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - VITE_PROXY_URL=http://dhc-server:10000
+      - BROWSER=none
+      # Also used when the container runs as root on rootless Docker
+      - npm_config_cache=/home/ubuntu/.npm
+    volumes:
+      - type: volume
+        source: npm-cache
+        target: /home/ubuntu/.npm
+    depends_on:
+      - dhc-server
+
+  # Same server as tests/docker-scripts/docker-compose.yml, with the e2e app.d baked into the
+  # image by initialize.sh. No published ports, so it's only reachable from `app` and can't
+  # collide with a core you already run on the host.
+  dhc-server:
+    expose:
+      - 10000
+    environment:
+      - START_OPTS=-Xmx4g -DAuthHandlers=io.deephaven.auth.AnonymousAuthenticationHandler -Ddeephaven.console.type=python -Ddeephaven.application.dir=./data/app.d
+
+volumes:
+  # Shared by every worktree's container; initialize.sh names it. npm checks each cached
+  # tarball against package-lock.json, so one container can't poison another's install.
+  npm-cache: {}

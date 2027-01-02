@@ -50,6 +50,15 @@ docker compose -p dhc-10002 -f tests/docker-scripts/docker-compose.yml \
   -f tests/docker-scripts/docker-compose.agent.yml down
 ```
 
+### In a Dev Container session
+
+Sessions started with **Use Dev Container** run in [.devcontainer](.devcontainer/README.md), where `npm ci` and `build:necessary` have already run. There's no Docker, so ignore the `docker compose` commands above:
+
+- Core is already running at `http://dhc-server:10000`, and `VITE_PROXY_URL` points to it. Just run `npm run start:app`.
+- Ports aren't forwarded, so browser tools outside the container can't open `localhost:4000`. Drive the UI with Playwright from the container instead, e.g. a Node script using `chromium` from `@playwright/test`.
+- For E2E runs, stop the dev server, run `VITE_PLAYWRIGHT_CSS=1 npm run build`, then `npm run e2e -- --config=playwright-ci.config.ts --project=chromium --workers=2 <spec>`. The image matches CI's, so screenshots compare against the committed snapshots. More workers overload the single core.
+- `.devcontainer/`, `.vscode/` and the `.git` file are read-only. Git metadata is private to the container: the user doesn't see your commits until you push them, so push with `git push origin HEAD` when the work is ready.
+
 ## Architecture
 
 - **App entry points** all live in `packages/code-studio` (main UI), `packages/embed-widget` (single-widget embed), `packages/embed-chart`, `packages/embed-grid`. `code-studio` depends on nearly every other package and is the fastest way to see end-to-end effects.
