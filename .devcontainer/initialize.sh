@@ -97,7 +97,8 @@ if [[ $new_volume == true ]] || ! git rev-parse -q --verify "$pin_ref" > /dev/nu
     {
       git for-each-ref --format='%(refname) %(objectname)' | grep -v "^$pin_ref " | cut -d' ' -f2
       git worktree list --porcelain | sed -n 's/^HEAD //p'
-    } | sed 's/$/^{commit}/' | git cat-file --batch-check='%(objectname)' | grep -E '^[0-9a-f]{40,64}$' | sort -u
+    } | sed 's/$/^{commit}/' | git cat-file --batch-check='%(objectname)' 2> /dev/null |
+      grep -E '^[0-9a-f]{40,64}$' | sort -u
   )
   empty_tree=$(git hash-object -w -t tree /dev/null)
   pin=$(GIT_AUTHOR_NAME=devcontainer GIT_AUTHOR_EMAIL=devcontainer@localhost \
@@ -106,27 +107,47 @@ if [[ $new_volume == true ]] || ! git rev-parse -q --verify "$pin_ref" > /dev/nu
   git update-ref "$pin_ref" "$pin"
 fi
 
-# Seeded once from the host. It's made writable by everyone at every start because the
-# container user's UID depends on the host and Docker setup, which can change; the Dockerfile
-# sets safe.directory so git accepts it.
+# Seeded once from the host, with only what the pin covers: refs become the commits they
+# point to, annotated tags become lightweight ones, and the worktree's index is rebuilt from
+# its HEAD. Reflogs, indexes and pseudo-refs like ORIG_HEAD aren't copied, since the objects
+# they reference can still be pruned.
+#
+# It's made writable by everyone at every start because the container user's UID depends on
+# the host and Docker setup, which can change; the Dockerfile sets safe.directory so git
+# accepts it.
 seed='
 set -euo pipefail
 name=$1
-if [[ ! -e /git/HEAD ]]; then
+if [[ ! -e /git/HEAD || -e /git/seeding ]]; then
   find /git -mindepth 1 -delete
-  find /host -mindepth 1 -maxdepth 1 ! -name objects ! -name worktrees ! -name HEAD \
-    -exec cp -a {} /git/ \;
-  mkdir -p /git/objects/info /git/worktrees
+  touch /git/seeding
+  for f in config packed-refs refs info hooks; do
+    if [[ -e /host/$f ]]; then cp -a "/host/$f" /git/; fi
+  done
+  mkdir -p /git/objects/info /git/refs "/git/worktrees/$name"
   echo /host-objects > /git/objects/info/alternates
-  cp -a "/host/worktrees/$name" /git/worktrees/
-  cp -a /host/HEAD /git/HEAD.seeding
-  mv /git/HEAD.seeding /git/HEAD
+  for f in HEAD commondir gitdir config.worktree; do
+    if [[ -e /host/worktrees/$name/$f ]]; then cp -a "/host/worktrees/$name/$f" "/git/worktrees/$name/"; fi
+  done
+  cp -a /host/HEAD /git/HEAD
+  git --git-dir=/git for-each-ref \
+    --format="%(refname) %(objecttype) %(*objecttype) %(*objectname)" |
+    while read -r ref type peeled_type peeled; do
+      if [[ $type == tag && $peeled_type == commit ]]; then
+        echo "update $ref $peeled"
+      elif [[ $type != commit ]]; then
+        echo "delete $ref"
+      fi
+    done | git --git-dir=/git update-ref --stdin
+  git --git-dir="/git/worktrees/$name" read-tree HEAD
+  rm /git/seeding
 fi
 chmod -R a+rwX /git
 '
 docker run --rm --network none --user 0 --security-opt no-new-privileges \
   --mount "type=volume,source=$git_volume,target=/git" \
   --mount "type=bind,source=$common_dir,target=/host,readonly" \
+  --mount "type=bind,source=$common_dir/objects,target=/host-objects,readonly" \
   "$image" bash -c "$seed" seed "$(basename "$git_dir")"
 
 quote() {
