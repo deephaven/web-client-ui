@@ -19,6 +19,10 @@ RUN set -eux; \
   apt-get install --yes --no-install-recommends build-essential ffmpeg; \
   rm -rf /var/lib/apt/lists/*
 
+# The Dev Containers CLI only changes `ubuntu`'s UID to the host user's when no other user has
+# it, and the Playwright image's `pwuser` has 1001.
+RUN userdel --remove pwuser
+
 # Under the home folder so the Dev Containers CLI changes its owner when it updates `ubuntu`'s
 # UID to the host user's; a new volume copies the ownership of its mount point from the image.
 RUN install -d -o ubuntu -g ubuntu /home/ubuntu/.npm

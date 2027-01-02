@@ -34,6 +34,13 @@ The container has its own copy of the repository's git metadata, in a Docker vol
 - On the host, the worktree's files change as the agent works, but its branch doesn't move, so the agent's committed work shows up as uncommitted changes. To bring the pushed commits into the worktree on the host, fetch the branch and run `git reset <commit>`, which moves the branch and leaves the files alone.
 - The `<id>` is stored in the worktree's host git folder, in `devcontainer-git-volume`. Removing the worktree removes it, so a worktree recreated at the same path gets a new volume. The old volume stays, with any commits the agent didn't push. To find volumes for removed worktrees, run `docker volume ls --filter label=web-client-ui.devcontainer.worktree --format '{{.Name}} {{.Label "web-client-ui.devcontainer.worktree"}}'`.
 - Deleting the volume loses any commits the agent hasn't pushed. The next start copies the host's git metadata again.
+- The volume reads the host's objects, so the host keeps a ref, `refs/devcontainer/<id>`, that stops `git gc` from pruning anything the volume was seeded with. It points at a commit whose parents are every host ref at that time, so it shows up in `git log --all`. It stays until you remove it, even after the worktree is gone. When you delete a volume, delete its ref too:
+
+  ```sh
+  docker volume rm web-client-ui-devcontainer-git-<id>
+  git update-ref -d refs/devcontainer/<id>
+  ```
+
 - The volume is writable by every user in the container, and git there accepts metadata owned by another user (`safe.directory`), because the container user's UID depends on your OS and Docker setup.
 
 ## What the sandbox protects

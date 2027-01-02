@@ -77,8 +77,33 @@ if [[ ! -s $id_file ]]; then
 fi
 worktree_id=$(tr -cd '0-9a-f' < "$id_file")
 git_volume="web-client-ui-devcontainer-git-$worktree_id"
+new_volume=false
 if ! docker volume inspect "$git_volume" > /dev/null 2>&1; then
+  new_volume=true
   docker volume create --label "web-client-ui.devcontainer.worktree=$workspace" "$git_volume" > /dev/null
+fi
+
+# The volume borrows the host's objects, and host git prunes objects that no host ref reaches.
+# A host ref for each volume keeps everything the volume is seeded with: it points at a commit
+# whose parents are every host ref and worktree HEAD at that time, including other volumes'
+# refs, which the seed copies. Deleting or rebasing host branches then can't take objects out
+# from under the agent's unpushed commits.
+pin_ref="refs/devcontainer/$worktree_id"
+if [[ $new_volume == true ]] || ! git rev-parse -q --verify "$pin_ref" > /dev/null; then
+  parents=()
+  while read -r oid; do
+    parents+=(-p "$oid")
+  done < <(
+    {
+      git for-each-ref --format='%(refname) %(objectname)' | grep -v "^$pin_ref " | cut -d' ' -f2
+      git worktree list --porcelain | sed -n 's/^HEAD //p'
+    } | sed 's/$/^{commit}/' | git cat-file --batch-check='%(objectname)' | grep -E '^[0-9a-f]{40,64}$' | sort -u
+  )
+  empty_tree=$(git hash-object -w -t tree /dev/null)
+  pin=$(GIT_AUTHOR_NAME=devcontainer GIT_AUTHOR_EMAIL=devcontainer@localhost \
+    GIT_COMMITTER_NAME=devcontainer GIT_COMMITTER_EMAIL=devcontainer@localhost \
+    git commit-tree --no-gpg-sign "${parents[@]}" -m "Keep objects for $git_volume" "$empty_tree")
+  git update-ref "$pin_ref" "$pin"
 fi
 
 # Seeded once from the host. It's made writable by everyone at every start because the
