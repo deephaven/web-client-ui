@@ -42,11 +42,11 @@ The agent runs commands as you would, but only sees the worktree, its own git me
 
 Host git follows symlinks when it writes reflogs, `FETCH_HEAD`, `COMMIT_EDITMSG` and refs, so git metadata the agent could write would let it make host git write to any of your files. That's why git metadata isn't shared. Files in the worktree that the host later executes are read-only in the container (see [initialize.sh](initialize.sh)):
 
-| Path                       | Why                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------- |
-| `.devcontainer/`           | `initializeCommand` and the mounts run on the host at the next container start. |
-| `.vscode/`                 | VS Code on the host reads the settings and tasks.                               |
-| The worktree's `.git` file | It points host git at the worktree's git metadata.                              |
+| Path                       | Why                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `.devcontainer/`           | `initializeCommand` and the mounts run on the host at the next container start.                                                      |
+| `.vscode/`                 | VS Code on the host reads the settings and tasks. `initialize.sh` creates it if it's missing and refuses to start if it's a symlink. |
+| The worktree's `.git` file | It points host git at the worktree's git metadata.                                                                                   |
 
 ## What it doesn't protect
 
