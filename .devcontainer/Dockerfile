@@ -23,5 +23,9 @@ RUN set -eux; \
 # UID to the host user's; a new volume copies the ownership of its mount point from the image.
 RUN install -d -o ubuntu -g ubuntu /home/ubuntu/.npm
 
+# The private git metadata volume can be owned by a different UID than the container user;
+# see initialize.sh
+RUN git config --system --add safe.directory '*'
+
 # The Agents window forwards the SSH agent but not known_hosts
 COPY ssh_known_hosts /etc/ssh/ssh_known_hosts

@@ -67,29 +67,40 @@ if docker info --format '{{join .SecurityOptions " "}}' | grep -q 'name=rootless
   user=root
 fi
 
-# The private git volume is seeded once and keeps the agent's commits across restarts. It's
-# owned by the container user, which is the host user's UID on rootful Docker.
-owner="$(id -u):$(id -g)"
-[[ $user == root ]] && owner=0:0
-git_volume="web-client-ui-devcontainer-git-$(printf '%s' "$workspace" | git hash-object --stdin | cut -c1-12)"
+# The private git volume keeps the agent's commits across restarts. Its name comes from an ID
+# stored in this worktree's host git dir, so a worktree removed and recreated at the same path
+# gets a new volume; the old one is kept for recovering unpushed commits.
+id_file="$git_dir/devcontainer-git-volume"
+if [[ ! -s $id_file ]]; then
+  od -An -N6 -tx1 /dev/urandom | tr -d ' \n' > "$id_file"
+fi
+git_volume="web-client-ui-devcontainer-git-$(tr -cd '0-9a-f' < "$id_file")"
+if ! docker volume inspect "$git_volume" > /dev/null 2>&1; then
+  docker volume create --label "web-client-ui.devcontainer.worktree=$workspace" "$git_volume" > /dev/null
+fi
+
+# Seeded once from the host. It's made writable by everyone at every start because the
+# container user's UID depends on the host and Docker setup, which can change; the Dockerfile
+# sets safe.directory so git accepts it.
 seed='
 set -euo pipefail
-name=$1 owner=$2
-[[ -e /git/HEAD ]] && exit 0
-find /git -mindepth 1 -delete
-find /host -mindepth 1 -maxdepth 1 ! -name objects ! -name worktrees ! -name HEAD \
-  -exec cp -a {} /git/ \;
-mkdir -p /git/objects/info /git/worktrees
-echo /host-objects > /git/objects/info/alternates
-cp -a "/host/worktrees/$name" /git/worktrees/
-cp -a /host/HEAD /git/HEAD.seeding
-chown -R "$owner" /git
-mv /git/HEAD.seeding /git/HEAD
+name=$1
+if [[ ! -e /git/HEAD ]]; then
+  find /git -mindepth 1 -delete
+  find /host -mindepth 1 -maxdepth 1 ! -name objects ! -name worktrees ! -name HEAD \
+    -exec cp -a {} /git/ \;
+  mkdir -p /git/objects/info /git/worktrees
+  echo /host-objects > /git/objects/info/alternates
+  cp -a "/host/worktrees/$name" /git/worktrees/
+  cp -a /host/HEAD /git/HEAD.seeding
+  mv /git/HEAD.seeding /git/HEAD
+fi
+chmod -R a+rwX /git
 '
 docker run --rm --network none --user 0 --security-opt no-new-privileges \
   --mount "type=volume,source=$git_volume,target=/git" \
   --mount "type=bind,source=$common_dir,target=/host,readonly" \
-  "$image" bash -c "$seed" seed "$(basename "$git_dir")" "$owner"
+  "$image" bash -c "$seed" seed "$(basename "$git_dir")"
 
 quote() {
   printf "'%s'" "${1//\'/\'\'}"

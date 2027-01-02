@@ -28,11 +28,13 @@ Use a worktree, not the repository's main checkout; `initialize.sh` refuses to s
 
 ## Git in the container
 
-The container has its own copy of the repository's git metadata, in a Docker volume named `web-client-ui-devcontainer-git-<hash>`, mounted at the same path as the host's `.git` folder. It's copied from the host the first time a container starts for the worktree, and it reads the host's objects read-only. After that, the host and the container don't see each other's commits, branches or index:
+The container has its own copy of the repository's git metadata, in a Docker volume named `web-client-ui-devcontainer-git-<id>`, mounted at the same path as the host's `.git` folder. It's copied from the host the first time a container starts for the worktree, and it reads the host's objects read-only. After that, the host and the container don't see each other's commits, branches or index:
 
 - The agent's commits stay in the container, including across restarts, until it pushes them. To review them as commits, have the agent push the branch.
 - On the host, the worktree's files change as the agent works, but its branch doesn't move, so the agent's committed work shows up as uncommitted changes. To bring the pushed commits into the worktree on the host, fetch the branch and run `git reset <commit>`, which moves the branch and leaves the files alone.
+- The `<id>` is stored in the worktree's host git folder, in `devcontainer-git-volume`. Removing the worktree removes it, so a worktree recreated at the same path gets a new volume. The old volume stays, with any commits the agent didn't push. To find volumes for removed worktrees, run `docker volume ls --filter label=web-client-ui.devcontainer.worktree --format '{{.Name}} {{.Label "web-client-ui.devcontainer.worktree"}}'`.
 - Deleting the volume loses any commits the agent hasn't pushed. The next start copies the host's git metadata again.
+- The volume is writable by every user in the container, and git there accepts metadata owned by another user (`safe.directory`), because the container user's UID depends on your OS and Docker setup.
 
 ## What the sandbox protects
 
